@@ -84,9 +84,17 @@ def exercise(home):
             check(ident, True)
             plugin('reload', ident)
             check(ident, True)
+            print(f'Loaded {folder}', flush=True)
+        # Exercise the collection on the same daemon before removing in reverse order.
+        for ident in plugins.values():
+            check(ident, True)
+        print(f'All {len(plugins)} plugins running together', flush=True)
+        for folder, ident in reversed(plugins.items()):
             plugin('remove', ident)
             check(ident, None)
             print(f'Passed {folder}', flush=True)
+        if json.loads(plugin('ls')):
+            raise RuntimeError('The disposable host still has registered plugins')
     finally:
         if daemon.poll() is None:
             os.killpg(daemon.pid, signal.SIGTERM)

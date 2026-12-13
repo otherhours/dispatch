@@ -8,7 +8,7 @@ Open **Dispatch** in the sidebar or choose **Open Dispatch** in Command Center. 
 | In progress | Running sessions, background tasks on active sessions, drafts and queued pipelines |
 | Review | Newly finished sessions, verified checks and requests that need a status check |
 
-The sidebar number counts agents needing attention on this host. The board includes merge requests once checked. Changing the view filters both columns. **Open agent** goes to the original conversation. Helpers marked as background, closed sessions and quiet idle agents stay off the board. Workspace change counts apply to the whole workspace.
+The sidebar number counts agents needing attention on this host. The board includes merge requests once checked. Changing the view filters both columns. Local numbers distinguish agents working on the same branch. They stay fixed until you close this board or change hosts. **Open agent** goes to the original conversation. Helpers marked as background, closed sessions and quiet idle agents stay off the board. Workspace change counts apply to the whole workspace.
 
 ## Install
 

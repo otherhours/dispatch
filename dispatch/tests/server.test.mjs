@@ -191,3 +191,22 @@ test("concurrent clients share one bounded refresh, preserve order, and do not c
   await snapshot();
   assert.equal(calls, 2 * names.length);
 });
+
+test("disposing Dispatch cancels in-flight checks and never starts queued projects", async () => {
+  const lifetime = new AbortController();
+  const started = Promise.withResolvers();
+  const calls = [];
+  const check = createDispatch(async () => ["g/a", "g/b", "g/c"], (name, signal) => {
+    calls.push(name);
+    if (calls.length === 2) started.resolve();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  }, lifetime.signal);
+  const first = check();
+  const second = check();
+  await started.promise;
+  lifetime.abort();
+  await assert.rejects(first, { name: "AbortError" });
+  await assert.rejects(second, { name: "AbortError" });
+  await assert.rejects(check(), { name: "AbortError" });
+  assert.deepEqual(calls, ["g/a", "g/b"]);
+});

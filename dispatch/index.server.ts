@@ -1,8 +1,12 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginServerContribution } from "@getpaseo/plugin/server";
 import { dispatchRpc } from "./shared/rpc";
 import { createDispatch } from "./server/gitlab";
 
-export default function contribute(server: PluginServerContext) {
-  const snapshot = createDispatch();
+const contribute: PluginServerContribution = server => {
+  const lifetime = new AbortController();
+  const snapshot = createDispatch(undefined, undefined, lifetime.signal);
   server.handle(dispatchRpc, () => snapshot());
-}
+  return () => lifetime.abort();
+};
+
+export default contribute;

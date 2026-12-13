@@ -4,6 +4,14 @@ Preview a team for a coding task in Command Center or an interactive Codex sessi
 
 The Team planner, outcome ratings, checkpoints and fallbacks below are in the development checkout. The installation example uses the older `v2026.12.13` release. To try the new features, review and install a checkout that contains them.
 
+## Pick a model for one draft
+
+In a new Codex draft, open **Model for task** in the composer or overflow menu. Search for Build, Complex build, Investigate, Plan, Review, Design or Verify. Each option shows the model you would apply and its reason. Choose a row to apply **only the model**. You can change it again with Paseo's regular picker.
+
+The menu uses one read of the host's configured profiles and provider catalog. It does not read your prompt, send your search text, change providers, adjust permissions, send a message or edit an existing session. Search is local. Suggestions expire after 30 seconds. If you change hosts or the draft's current model, reopen the picker. A provider can still reject a model that's unavailable in the actual workspace.
+
+Set the optional **Builder** profile's model to pin eligible build suggestions, or leave it unset to let task complexity influence the choice. The menu never writes a default to a profile. It uses the host's catalog without quota or rating input. For a full lineup with ratings, use the Team planner.
+
 ## Try the Team planner
 
 1. Open **Orchestrator · Plan a team** from Paseo's Command Center. This works before you open a chat.

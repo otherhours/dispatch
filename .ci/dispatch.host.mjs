@@ -39,19 +39,22 @@ const colors = {
 export const mountDispatch = options => mount(dispatch, options)
 export const mountPlanner = options => mount(planner ??= bundle('orchestrator'), options)
 
-async function mount(code, { agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
+async function mount(code, { composer, agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
   const copied = [], urls = [], opened = [], calls = [], toasts = [], screens = []
   const openScreen = ({ screenId }) => screens.push(screenId)
   const toast = { show: message => toasts.push(message), error: message => toasts.push(message) }
+  let menu
   const modules = {
     react: load('react'), 'react/jsx-runtime': load('react/jsx-runtime'), 'react-native': native,
     zod: load('zod'), '@getpaseo/plugin': load('@getpaseo/plugin'),
     '@getpaseo/plugin/client': {
       ...load('@getpaseo/plugin/client'),
+      useComposer: () => composer,
       async openExternalUrl(url) { urls.push(url) },
     },
     '@getpaseo/plugin/client/ui': {
       useToast: () => toast,
+      Combobox: props => { menu = props; return null },
       SidebarRow: ({ label, onPress, trailing }) => h('button', { 'aria-label': label, onClick: onPress }, trailing),
       Icon: ({ name, color, size }) => h('span', { 'data-icon': name, style: { color, width: size, height: size } }),
       async copyText(text) { copied.push(text) },
@@ -68,7 +71,7 @@ async function mount(code, { agents = [], reply, compact = false, theme = { colo
     return () => { delete registry[key] }
   }
   const dispose = module.exports.default({
-    addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
+    addComposerItem: register('composer'), addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
   })
 
   const refs = createEntityRefs()
@@ -113,12 +116,15 @@ async function mount(code, { agents = [], reply, compact = false, theme = { colo
       ...props, params: {}, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
     })
     const header = sidebar && h(registry.sidebar.Component, { ...props, openScreen, currentScreen: null })
-    root.render(h(PluginClientStateProvider, { source }, h(PluginRpcProvider, { invoke }, header, screen)))
+    menu = undefined
+    const picker = composer && h(registry.composer.Component, props)
+    root.render(h(PluginClientStateProvider, { source }, h(PluginRpcProvider, { invoke }, header, screen, picker)))
   })
   const control = label => [...container.querySelectorAll('[aria-label]')].find(node => node.getAttribute('aria-label') === label)
   await render('desk')
   return {
     registry, container, copied, urls, opened, calls, toasts, render, control, screens, openScreen,
+    menu: () => menu,
     text: () => container.textContent,
     update: async rows => act(async () => populate(rows)),
     async enter(label, text) {

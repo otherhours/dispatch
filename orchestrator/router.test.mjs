@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { route, remaining } from "./server/router.ts";
-import { preview } from "./server/preview.ts";
+import { preview, suggestions } from "./server/preview.ts";
 const now = Date.parse("2026-12-13T11:00:00Z");
 const profiles = ["Architect","Builder","Designer","Reviewer","Desk"].map(name=>({
   id:"otherhours-"+name.toLowerCase(),name,provider:["Reviewer","Designer"].includes(name)?"antigravity":"codex"
@@ -309,4 +309,85 @@ test("optional screen ratings affect only eligible models and survive a JSON rou
   const blocked = await preview({...request, evidence, minContextTokens: 1000000}, {paseo});
   assert.equal(blocked.next.action, "resolve");
   assert.ok(blocked.stages.flat().every(w => w.blocked && !w.provider && !w.settings));
+});
+
+test("one host catalog supplies all seven draft tasks, with the same choices as a Codex-only plan", async () => {
+  const calls = [];
+  const get = async () => {calls.push("profiles"); return {config: {agentProfiles: profiles}};};
+  const waitForReady = async options => {calls.push(options); return {entries: catalog};};
+  const result = await suggestions({paseo: {config: {get}, providers: {waitForReady}}});
+  assert.deepEqual(calls, ["profiles", {timeoutMs: 8000}]);
+  const expected = [
+    ["build", "change", "Builder", "standard"], ["complex-build", "change", "Builder", "complex"],
+    ["investigate", "investigate", "Explorer"], ["plan", "plan", "Architect"], ["review", "review", "Reviewer"],
+    ["design", "design", "Designer"], ["verify", "verify", "Verifier"],
+  ];
+  assert.deepEqual(result.suggestions, expected.map(([id, intent, role, complexity = "standard"]) => {
+    const plan = ask(intent, {complexity, codexOnly: true});
+    const choice = plan.stages.flat().find(worker => worker.role === role);
+    assert.ok(choice.provider.startsWith("codex/"));
+    return {id, model: choice.provider.slice(6), reason: choice.reason};
+  }));
+  assert.equal(result.suggestions[0].model, "gpt-6.2-sol");
+  assert.equal(result.suggestions[1].model, "gpt-6.2-astra");
+});
+
+const menu = (models, agentProfiles = profiles, options = {}) => suggestions({paseo: {
+  config: {get: async () => ({config: {agentProfiles, privateData: "not shared"}})},
+  providers: {waitForReady: async () => ({entries: [{...codex, models, ...options}, agy]})},
+}});
+
+test("draft suggestions honor the exact role pin, including Builder instead of Architect for complex changes", async () => {
+  const pinned = profiles.map(p => ({
+    ...p, name: "not shared", systemPrompt: "not shared",
+    model: p.name === "Builder" ? "gpt-6-luna" : p.name === "Architect" ? "special-v1" : "example-visual",
+  }));
+  const result = await menu([...codex.models, model("special-v1", {label: "not shared"})], pinned);
+  const byTask = Object.fromEntries(result.suggestions.map(item => [item.id, item]));
+  for (const id of ["build", "complex-build"]) {
+    assert.equal(byTask[id].model, "gpt-6-luna");
+    assert.match(byTask[id].reason, /saved model/);
+  }
+  for (const id of ["investigate", "plan"]) assert.equal(byTask[id].model, "special-v1");
+  assert.equal(byTask.review.model, "gpt-6.2-sol");
+  assert.equal(byTask.design.model, "gpt-6.1-terra");
+  assert.equal(byTask.verify.model, "gpt-6.1-terra");
+  assert.ok(!JSON.stringify(result).includes("not shared"));
+  const partial = await menu([model("special-v1")], pinned);
+  assert.deepEqual(partial.suggestions.map(item => item.id), ["investigate", "plan"]);
+});
+
+test("draft catalog fallback fills missing Codex fields once and never queries other providers or accounts", async () => {
+  const calls = [];
+  const {paseo} = context({
+    waitForReady: async () => {calls.push("wait"); throw new Error("timeout");},
+    snapshot: async options => {
+      calls.push(["snapshot", options]);
+      return {entries: [codex, agy].map(entry => ({...entry, models: [], modes: []}))};
+    },
+    listModels: async (id, options) => {calls.push(["models", id, options]); return {models: codex.models};},
+    listModes: async (id, options) => {calls.push(["modes", id, options]); return {modes: codex.modes};},
+    listUsage: async () => {calls.push("usage"); throw new Error("unexpected");},
+  });
+  const result = await suggestions({paseo, agent: {cwd: "/synthetic"}});
+  assert.deepEqual(calls, ["wait", ["snapshot", {}], ["models", "codex", {}], ["modes", "codex", {}]]);
+  assert.equal(result.suggestions.length, 7);
+});
+
+test("drafts omit blocked models, aliases, provider paths, unsafe modes and private SDK errors", async () => {
+  const unsafe = ["auto", "DEFAULT", "unknown", "codex/gpt-6-sol", "https://private", "a".repeat(161), "bad id", ""];
+  const invalid = unsafe.map(id => model(id, {isDefault: true}));
+  invalid.push(model("gpt-6-sol", {isSelectable: false}), model("gpt-6-astra", {legacy: true}));
+  const empty = {suggestions: []};
+  assert.deepEqual(await menu(invalid), empty);
+  const available = await menu([...invalid, model("new-model", {isDefault: true})]);
+  assert.equal(available.suggestions.length, 7);
+  assert.ok(available.suggestions.every(item => item.model === "new-model"));
+  for (const options of [
+    {enabled: false}, {status: "loading"}, {modes: [{id: "auto", isUnattended: true}]},
+    {modes: [{id: "auto", permissionTier: "dangerous"}]},
+  ]) assert.deepEqual(await menu(codex.models, profiles, options), empty);
+  const fail = async () => {throw new Error("private diagnostics");};
+  assert.deepEqual(await suggestions({paseo: {config: {get: fail}}}), empty);
+  assert.deepEqual(await suggestions(context({waitForReady: fail, snapshot: fail})), empty);
 });

@@ -20,11 +20,16 @@ const labels = {
 const row = { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 } as const;
 const limit = 24000;
 
+function hostLabel(value: string) {
+  if (/(?:glpat-|glrt-|github_pat_|gh[pousr]_|Bearer\s+)[a-z0-9_.-]{12}/i.test(value)) return "[redacted]";
+  return value.replace(/[\p{Cc}\p{Bidi_Control}]/gu, " ").trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 function Button({ c, title, onPress, selected, primary, disabled, icon }: Choice) {
   const color = primary || selected ? c.accentForeground : c.foreground;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title}
-      accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
+      aria-pressed={selected} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => ({
         ...row, flexWrap: "nowrap", paddingHorizontal: 12, paddingVertical: 9,
         backgroundColor: primary || selected ? c.accent : c.surface2,
@@ -47,7 +52,14 @@ function Field({ c, title, children }: { c: Colors; title: string; children: Rea
 
 function Worker({ c, worker }: { c: Colors; worker: PreviewWorker }) {
   const muted: TextStyle = { color: c.foregroundMuted, fontSize: 13, lineHeight: 19 };
-  const rating = worker.rating;
+  const slash = worker.provider?.indexOf("/") ?? -1;
+  const provider = worker.provider?.slice(0, slash);
+  const model = worker.provider?.slice(slash + 1);
+  function record(label: string, rating: PreviewWorker["rating"]) {
+    return rating ? (
+      <Text style={muted}>{label} · {rating.samples} ratings · {rating.firstPass} first pass · {rating.reworked} reworked · {rating.failed} failed</Text>
+    ) : null;
+  }
   return (
     <View style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 14, padding: 16, gap: 8 }}>
       <View style={{ ...row, justifyContent: "space-between" }}>
@@ -60,13 +72,14 @@ function Worker({ c, worker }: { c: Colors; worker: PreviewWorker }) {
         <Text style={{ ...muted, color: c.statusWarning }}>{worker.blocked}</Text>
       ) : (
         <>
-          <Text selectable style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{worker.provider}</Text>
+          <Text style={muted}>Provider · {provider}</Text>
+          <Text accessibilityLabel={"Model ID " + model} selectable
+            style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{model}</Text>
           <Text style={muted}>{worker.reason}</Text>
           <Text style={muted}>Mode · {[worker.settings?.modeId, worker.settings?.thinkingOptionId].filter(Boolean).join(" / ")}
             {worker.contextTokens ? "  ·  " + worker.contextTokens.toLocaleString() + " context" : ""}</Text>
-          {rating && <Text style={muted}>
-            {rating.samples} ratings  ·  {rating.firstPass} first pass  ·  {rating.reworked} reworked  ·  {rating.failed} failed
-          </Text>}
+          {record("Selected model", worker.rating)}
+          {record("Previous choice", worker.baselineRating)}
           {worker.fallback && <Text selectable style={muted}>Backup · {worker.fallback.provider}</Text>}
         </>
       )}
@@ -165,7 +178,7 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
       contentContainerStyle={{ alignItems: "center", padding: compact ? 14 : 26, paddingBottom: 48 }}>
       <View style={{ width: "100%", maxWidth: 1060, gap: 22 }}>
         <View style={{ gap: 6 }}>
-          <Text numberOfLines={1} style={{ color: c.accent, fontWeight: "600", fontSize: 13 }}>Orchestrator  ·  {host.label}</Text>
+          <Text numberOfLines={1} style={{ color: c.accent, fontWeight: "600", fontSize: 13 }}>Orchestrator  ·  {hostLabel(host.label)}</Text>
           <Text accessibilityRole="header" style={{ ...heading, fontSize: 30, letterSpacing: -0.8 }}>Team planner</Text>
           <Text style={muted}>Preview the stages and models for a task. This screen never launches workers or starts a chat.</Text>
         </View>

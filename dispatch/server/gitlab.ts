@@ -1,3 +1,4 @@
+import { display } from "../shared/display.ts";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
@@ -24,7 +25,7 @@ const query = `query Dispatch($project: ID!) {
 
 const execute = promisify(execFile);
 
-async function getProject(project: string) {
+async function getProject(project: string, signal?: AbortSignal) {
   const { stdout } = await execute("glab", [
     "api", "--hostname", "gitlab.com", "graphql",
     "--raw-field", "query=" + query, "--raw-field", "project=" + project,
@@ -36,7 +37,7 @@ async function getProject(project: string) {
       GLAB_CHECK_UPDATE: "false", GLAB_SEND_TELEMETRY: "false", GLAB_DEBUG_HTTP: "false",
     },
     shell: false, windowsHide: true, encoding: "utf8",
-    timeout: 15_000, killSignal: "SIGKILL", maxBuffer: 128 * 1024,
+    signal, timeout: 15_000, killSignal: "SIGKILL", maxBuffer: 128 * 1024,
   });
   return stdout;
 }
@@ -57,12 +58,6 @@ function shaOf(value: unknown) {
 
 function status(value: unknown) {
   return typeof value === "string" && /^[a-z_]{1,64}$/i.test(value) ? value.toLowerCase() : "unknown";
-}
-
-function display(value: string, limit: number) {
-  if (/(?:glpat-|glrt-|github_pat_|gh[pousr]_|Bearer\s+)[a-z0-9_.-]{12}/i.test(value)) return "[redacted]";
-  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ").trim()
-    .slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 }
 
 function itemOf(project: string, row: unknown): MergeItem {
@@ -104,9 +99,9 @@ function failed(project: string, issue: Issue): ProjectSnapshot {
   return { project, issue, truncated: false, items: [] };
 }
 
-async function readProject(project: string, request: typeof getProject): Promise<ProjectSnapshot> {
+async function readProject(project: string, request: typeof getProject, signal?: AbortSignal): Promise<ProjectSnapshot> {
   try {
-    const result: unknown = JSON.parse(await request(project));
+    const result: unknown = JSON.parse(await request(project, signal));
     if (!object(result) || result.errors || !object(result.data) ||
         !object(result.data.project) || !samePath(project, result.data.project)) {
       return failed(project, "unavailable");
@@ -125,7 +120,8 @@ async function readProject(project: string, request: typeof getProject): Promise
   }
 }
 
-async function refresh(config: typeof readProjects, request: typeof getProject): Promise<DispatchSnapshot> {
+async function refresh(config: typeof readProjects, request: typeof getProject, signal?: AbortSignal): Promise<DispatchSnapshot> {
+  signal?.throwIfAborted();
   const checkedAt = new Date().toISOString();
   let paths: string[];
   try {
@@ -137,19 +133,20 @@ async function refresh(config: typeof readProjects, request: typeof getProject):
   // Two active CLI processes at most, preserving configured order.
   let next = 0;
   async function worker() {
-    while (next < paths.length) {
+    while (!signal?.aborted && next < paths.length) {
       const index = next++;
-      projects[index] = await readProject(paths[index], request);
+      projects[index] = await readProject(paths[index], request, signal);
     }
   }
   await Promise.all([worker(), worker()]);
+  signal?.throwIfAborted();
   return { checkedAt, projects };
 }
 
-export function createDispatch(config = readProjects, request = getProject) {
+export function createDispatch(config = readProjects, request = getProject, signal?: AbortSignal) {
   let pending: Promise<DispatchSnapshot> | undefined;
   return () => {
-    pending ??= refresh(config, request).finally(() => { pending = undefined; });
+    pending ??= refresh(config, request, signal).finally(() => { pending = undefined; });
     return pending;
   };
 }

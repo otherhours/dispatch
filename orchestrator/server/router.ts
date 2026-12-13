@@ -1,7 +1,8 @@
 // Deliberately pure. No agent creation, content logging, shell or network.
 import { scorecard } from "./evidence.ts";
 import {
-  maxRepairRounds, modelId, type complexities, type intents, type Evidence, type Provider, type Role,
+  draftModelId, maxRepairRounds, modelId, suggestionIds, type complexities, type intents,
+  type Evidence, type Provider, type Role, type SuggestionId,
 } from "../shared/routing.ts";
 export type { Provider } from "../shared/routing.ts";
 
@@ -203,6 +204,28 @@ function select(role: Role, q: Request, profiles: readonly Profile[], catalog: r
     ...(rating ? {rating} : {}),
     ...(pick !== baseline && baseline.rating ? {baselineRating: baseline.rating} : {}),
     fallback: backup ? {provider: backup.provider + "/" + backup.model.id, remainingPct: backup.quota} : null};
+}
+
+const taskRole: Record<SuggestionId, Role> = {
+  build: "Builder", "complex-build": "Builder", investigate: "Explorer", plan: "Architect",
+  review: "Reviewer", design: "Designer", verify: "Verifier",
+};
+
+// A draft needs one exact model per task, including the Builder for a complex change.
+// Reuse the planner's selector against a single catalog without quotas or rating data.
+export function suggestModels(profiles: readonly Profile[], catalog: readonly Catalog[]) {
+  const entry = catalog.find(item => item.provider === "codex");
+  if (!entry) return [];
+  const models = entry.models?.filter(model => typeof model.id === "string" && draftModelId.test(model.id));
+  const codex = [{...entry, models}];
+  const now = Date.now();
+  return suggestionIds.flatMap(id => {
+    const intent = id === "build" || id === "complex-build" ? "change" : id;
+    const complexity = id === "complex-build" ? "complex" : "standard";
+    const pick = select(taskRole[id], {intent, complexity, codexOnly: true}, profiles, codex, now, () => undefined);
+    if ("blocked" in pick) return [];
+    return [{id, model: pick.provider.slice("codex/".length), reason: pick.reason}];
+  });
 }
 
 export function route(q: Request, profiles: readonly Profile[], catalog: readonly Catalog[], now = Date.now()) {

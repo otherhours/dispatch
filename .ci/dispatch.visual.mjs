@@ -47,7 +47,7 @@ for (const width of [320, 390, 768, 1300]) {
   })
   try {
     await app.press('Check GitLab')
-    assert.ok(app.control('Open agent') && app.control('Open workshop/atlas!42'), 'Expected populated sections')
+    assert.ok(app.control('Open agent 1') && app.control('Open workshop/atlas!42'), 'Expected populated sections')
     for (const icon of app.container.querySelectorAll('[data-icon]')) {
       icon.style.display = 'flex'
       icon.style.flexShrink = '0'

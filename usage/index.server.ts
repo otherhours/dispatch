@@ -11,7 +11,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(formGetRpc, () => form.get());
   server.handle(formChangeRpc, (input) => form.change(input));
   server.handle(usageFormModelsRpc, async () => {
-    const report = await service.report("30d", "local");
+    const report = await service.report("30d", { localOnly: true });
     const models = report.models
       .filter(item => modelProvider(item.agent) && modelId.safeParse(item.model).success)
       .map(({ agent, model, totalTokens, costUsd, costSource }) => ({ agent, model, totalTokens, costUsd, costSource }));

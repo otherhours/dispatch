@@ -1,6 +1,12 @@
 # Preview server
 
-[Team planner](../README.md) and the marked Codex tool share the pure planner in [router.ts](router.ts). [preview.ts](preview.ts) supplies the profiles and catalog for each request. The server stores no plans, ratings or session history.
+[Team planner](../README.md), the draft model menu and the marked Codex tool share the model selector in [router.ts](router.ts). [preview.ts](preview.ts) supplies the profiles and catalog for each request. The server stores no plans, ratings or session history.
+
+## Draft model menu
+
+The [`otherhours.suggestions` RPC](../shared/suggestions.ts) accepts only `{}`. It reads profiles once and uses a single discovery pass for all seven tasks. The menu uses the daemon's default catalog and requests missing fields only for Codex. Search text, drafts, session IDs, usage accounts and ratings stay out of this request.
+
+Each suggestion contains a task ID, an exact bare Codex model ID and a reason. Both build tasks use the Builder profile, including complex builds that would begin with Architect in a team plan. The menu omits blocked suggestions, provider paths and aliases. An empty list means no suitable model could be confirmed. The server cannot change a draft or start a worker through this method.
 
 ## Screen contract
 
@@ -14,4 +20,4 @@ The output schema restricts the response to the stage plan, the next action and 
 
 `otherhours_route` additionally accepts `limits`, `unavailable`, `completedStages` and `repairRound`. It checks the current agent's workspace and cancellation signal, so the result can differ from a screen preview. Counters are supplied by the lead. Neither entry point starts, resumes or approves a worker.
 
-Run the [standalone tests](../router.test.mjs) from the plugin directory with `node --experimental-strip-types --test router.test.mjs`. They exercise both discovery contexts with synthetic profiles and provider snapshots.
+Run the [standalone tests](../router.test.mjs) from the plugin directory with `node --experimental-strip-types --test router.test.mjs`. They exercise all three entry points with synthetic profiles and provider snapshots.

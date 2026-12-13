@@ -1,8 +1,9 @@
 import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { previewInput, previewRpc } from "./shared/preview";
+import { suggestionsRpc } from "./shared/suggestions";
 import { destinationId, maxRepairRounds, modelId, providers } from "./shared/routing";
-import { preview } from "./server/preview";
+import { preview, suggestions } from "./server/preview";
 
 const roleKey = "otherhours_role";
 const marker = "[otherhours-orchestrator]";
@@ -35,6 +36,12 @@ const plan = defineAgentTool({
 });
 
 export default function contribute(server: PluginServerContext) {
+  server.handle(suggestionsRpc, async (input, context) => {
+    if (!suggestionsRpc.input.safeParse(input).success) throw new Error("Model suggestions take no options.");
+    const result = suggestionsRpc.output.safeParse(await suggestions(context));
+    return result.success ? result.data : {suggestions: []};
+  });
+
   // Screen previews run without a session. Keep both sides of the RPC limited to public fields.
   server.handle(previewRpc, async (input, context) => {
     const options = previewRpc.input.safeParse(input);

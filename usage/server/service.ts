@@ -12,8 +12,11 @@ import { scanAll } from "./scan/scanner";
 import { emptyState, loadState, pluginDataDir, pruneArchivedHistory, sanitizeBuckets as sanitizeStateBuckets, sanitizeSessions as sanitizeStateSessions, saveState, type CallRecord, type RemoteHostState, type ScanState } from "./scan/state";
 import { num } from "./scan/util";
 
+// A user-defined SSH host may itself be named "local". Only this internal option excludes hosts.
+type ReportOrigin = string | { localOnly: true };
+
 export interface UsageService {
-  report(range: UsageRangeKey, origin?: string, custom?: { from?: string; to?: string }, granularity?: UsageGranularity): Promise<UsageReport>;
+  report(range: UsageRangeKey, origin?: ReportOrigin, custom?: { from?: string; to?: string }, granularity?: UsageGranularity): Promise<UsageReport>;
   agentReport(agent: string, range: UsageRangeKey, origin?: string, custom?: { from?: string; to?: string }, granularity?: UsageGranularity): Promise<UsageAgentReport>;
   agentsGet(): Promise<{ agents: UsageAgentToggle[] }>;
   agentsSet(agents: UsageAgentSetItem[]): Promise<{ saved: boolean; error: string | null }>;
@@ -178,6 +181,10 @@ export function createUsageService(): UsageService {
 
   const loaded = loadState(dir)
     .then((loadedState) => {
+      // Older versions persisted raw command failures. Never relay them to a client.
+      for (const host of Object.values(loadedState.hosts)) {
+        if (host?.lastError) host.lastError = st("上次 SSH 拉取失败，请在守护进程主机上检查 SSH 和认证设置。", "Previous SSH pull failed. Check SSH and authentication on the daemon host.");
+      }
       state = loadedState;
     })
     .catch((error) => {
@@ -447,19 +454,20 @@ export function createUsageService(): UsageService {
     timer.unref?.();
   }
 
-  async function report(range: UsageRangeKey, origin?: string, custom?: { from?: string; to?: string }, granularity?: UsageGranularity): Promise<UsageReport> {
+  async function report(range: UsageRangeKey, origin?: ReportOrigin, custom?: { from?: string; to?: string }, granularity?: UsageGranularity): Promise<UsageReport> {
     await loaded;
-    await refreshHostConfigs(false);
+    const localOnly = typeof origin === "object" && origin.localOnly;
+    if (!localOnly) await refreshHostConfigs(false);
     await refreshAgentsConfig(false);
     await refreshPrefs(false);
     if (!state.meta.lastScanAt && !scanning) schedule(0);
     else if (dirty && !scanning) schedule(2_000);
     return buildReport(
-      state,
+      localOnly ? { ...state, hosts: {} } : state,
       range,
       { scanning, done, total },
-      hostViews(),
-      origin,
+      localOnly ? [] : hostViews(),
+      typeof origin === "string" ? origin : undefined,
       enabledHarnesses(),
       custom,
       granularity ?? "day",

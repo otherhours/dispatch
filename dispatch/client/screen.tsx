@@ -5,6 +5,7 @@ import {
 import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { display } from "../shared/display";
 import { dispatchRpc } from "../shared/rpc";
 import type { DispatchSnapshot, ProjectSnapshot } from "../shared/types";
 import {
@@ -19,7 +20,7 @@ const filters: Filter[] = ["all", ...lanes];
 const schemes = {
   attention: { icon: "CircleAlert", color: "statusWarning" },
   running: { icon: "Activity", color: "accent" },
-  review: { icon: "ListChecks", color: "statusSuccess" },
+  review: { icon: "ListChecks", color: "foregroundMuted" },
   all: { icon: "Layers", color: "foreground" },
 } as const;
 
@@ -78,7 +79,8 @@ function Panel({ c, children }: Styled & { children: ReactNode }) {
 }
 
 function Status({ c, lane, text, detail }: Styled & { lane: Lane; text: string; detail: string }) {
-  const { color, icon } = schemes[lane];
+  const { icon } = schemes[lane];
+  const color = text === "Checks passed" ? "statusSuccess" : schemes[lane].color;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8, rowGap: 5 }}>
       <Icon name={icon} size={15} color={c[color]} />
@@ -88,27 +90,28 @@ function Status({ c, lane, text, detail }: Styled & { lane: Lane; text: string; 
   );
 }
 
-function AgentRow({ c, agentRef, navigation }: Styled & {
-  agentRef: AgentRef; navigation: PluginScreenProps["navigation"];
+function AgentRow({ c, agentRef, navigation, number }: Styled & {
+  agentRef: AgentRef; number: number; navigation: PluginScreenProps["navigation"];
 }) {
   const agent = useAgent(agentRef);
   return agent && agent.hostId === agentRef.hostId ? (
-    <AgentDetails c={c} agent={agent} navigation={navigation} />
+    <AgentDetails c={c} number={number} agent={agent} navigation={navigation} />
   ) : null;
 }
 
-function AgentDetails({ c, agent, navigation }: Styled & {
-  agent: import("@getpaseo/plugin").PluginAgentSnapshot; navigation: PluginScreenProps["navigation"];
+function AgentDetails({ c, agent, navigation, number }: Styled & {
+  agent: import("@getpaseo/plugin").PluginAgentSnapshot; number: number; navigation: PluginScreenProps["navigation"];
 }) {
   const workspace = useWorkspace(agent.workspace);
   const signal = sessionSignal(agent);
   if (!signal) return null;
   const local = workspace?.hostId === agent.hostId ? workspace : null;
-  const title = local?.projectDisplayName || "Workspace";
-  const summary = [agent.provider, agent.model, local?.branch].filter(Boolean).join("  ·  ");
+  const title = display(local?.projectDisplayName || "", 120) || "Workspace";
+  const summary = [agent.provider, agent.model, local?.branch].map(value => display(value || "", 160))
+    .filter(Boolean).join("  ·  ");
   return (
     <Panel c={c}>
-      <Status c={c} lane={signal.lane} text={signal.label} detail={agent.parentAgentId ? "Worker" : "Agent"} />
+      <Status c={c} lane={signal.lane} text={signal.label} detail={(agent.parentAgentId ? "Worker #" : "Agent #") + number} />
       <View style={{ gap: 4 }}>
         <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 16, fontWeight: "600" }}>{title}</Text>
         <Text numberOfLines={2} selectable style={{ fontSize: 13, lineHeight: 18, color: c.foregroundMuted }}>
@@ -116,7 +119,7 @@ function AgentDetails({ c, agent, navigation }: Styled & {
         </Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        {navigation && <Action c={c} label="Open agent" icon="ArrowUpRight"
+        {navigation && <Action c={c} label="Open agent" name={"Open agent " + number} icon="ArrowUpRight"
           onPress={() => navigation.openAgent({ agentId: agent.id, serverId: agent.hostId })} />}
         {local?.diffStat && (
           <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"], color: c.foregroundMuted }}>
@@ -194,7 +197,7 @@ function FilterBar({ c, counts, compact, filter, onSelect }: Styled & {
         const name = f === "all" ? "All" : labels[f];
         const { color, icon } = schemes[f];
         return (
-          <Pressable key={f} accessibilityRole="button" accessibilityLabel={name}
+          <Pressable key={f} accessibilityRole="button" accessibilityLabel={name + ", " + total} aria-pressed={active}
             accessibilityState={{ selected: active }} onPress={() => onSelect(f)}
             style={({ pressed }) => ({
               flexBasis: compact ? "46%" : 0, flexGrow: 1, minWidth: 0,
@@ -229,9 +232,10 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(layout.compact ? 360 : 960);
-  const [agentLimit, setAgentLimit] = useState(10);
+  const [agentLimit, setAgentLimit] = useState(0);
   const [mrLimit, setMrLimit] = useState(10);
   const compact = layout.compact || width < 740;
+  const visibleAgents = agentLimit || (compact ? 2 : 10);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -244,16 +248,25 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
     where: a => sessionSignal(a) !== null,
     groupBy: a => sessionSignal(a)?.lane ?? [],
     orderBy: (a, b) => (sessionSignal(a)?.priority ?? 9) - (sessionSignal(b)?.priority ?? 9) ||
-      b.lastActivityAt.localeCompare(a.lastActivityAt),
+      (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.id.localeCompare(b.id),
   });
   const allReviews = useMemo(() => buildReviews(snapshot), [snapshot]);
   const counts: Counts = { attention: 0, running: 0, review: 0 };
+  // Stable for the life of this board, even as providers reorder tasks or a filter hides one.
+  const [numbers, setNumbers] = useState(() => new Map<string, number>());
+  let lineup = numbers;
   const agents: AgentRef[] = [];
   for (const lane of lanes) {
     const refs = groups.find(g => g.key === lane)?.items ?? [];
+    for (const ref of refs) {
+      if (lineup.has(ref.key)) continue;
+      if (lineup === numbers) lineup = new Map(numbers);
+      lineup.set(ref.key, lineup.size + 1);
+    }
     counts[lane] += refs.length;
     if (filter === "all" || lane === filter) agents.push(...refs);
   }
+  if (lineup !== numbers) setNumbers(lineup);
   for (const r of allReviews) counts[r.signal.lane]++;
   const reviews = allReviews.filter(r => filter === "all" || r.signal.lane === filter);
 
@@ -293,7 +306,7 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
               <Icon name="RadioTower" size={15} color={c.accent} />
               <Text numberOfLines={1} style={{ color: c.accent, flexShrink: 1, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>
-                {host.label}
+                {display(host.label, 100)}
               </Text>
             </View>
             <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: "700", letterSpacing: -0.9, color: c.foreground }}>
@@ -303,17 +316,17 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
           <Action c={c} label="Copy briefing" icon="ClipboardList" onPress={() => copy(briefing(counts, allReviews, snapshot))} />
         </View>
         <FilterBar c={c} compact={compact} filter={filter} counts={counts}
-          onSelect={f => { setFilter(f); setAgentLimit(10); setMrLimit(10); }} />
+          onSelect={f => { setFilter(f); setAgentLimit(0); setMrLimit(10); }} />
         <View style={{ flexDirection: compact ? "column" : "row", gap: compact ? 24 : 20, alignItems: compact ? "stretch" : "flex-start" }}>
           <Section c={c} compact={compact} title="Agent activity" icon="Bot" note="Live on this host">
-            {agents.slice(0, agentLimit).map(ref => (
-              <AgentRow key={ref.key} c={c} agentRef={ref} navigation={navigation} />
+            {agents.slice(0, visibleAgents).map(ref => (
+              <AgentRow key={ref.key} c={c} agentRef={ref} number={lineup.get(ref.key)!} navigation={navigation} />
             ))}
             {!agents.length && <Panel c={c}><Muted c={c}>{filter === "all"
               ? "No active agents or pending decisions. New activity appears here automatically."
               : "No agents in this view."}</Muted></Panel>}
-            {agents.length > agentLimit && (
-              <Action c={c} label="More agents" icon="ChevronDown" onPress={() => setAgentLimit(n => n + 10)} />
+            {agents.length > visibleAgents && (
+              <Action c={c} label="More agents" icon="ChevronDown" onPress={() => setAgentLimit(visibleAgents + 10)} />
             )}
           </Section>
           <Section c={c} compact={compact} title="Merge requests" icon="GitPullRequest" note={note}

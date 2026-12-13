@@ -77,6 +77,14 @@ async function ensureAskpass(pluginDataDir: string): Promise<string> {
   return path;
 }
 
+function helperError(): string {
+  return st("SSH 取密助手失败，请在守护进程主机上检查命令和权限。", "SSH password helper failed. Check the command and permissions locally on the daemon host.");
+}
+
+function connectionError(): string {
+  return st("SSH 连接失败，请在守护进程主机上检查 SSH 和认证设置。", "SSH connection failed. Check SSH and authentication locally on the daemon host.");
+}
+
 async function resolvePassword(host: HostConfig): Promise<{ password: string | null; error: string | null }> {
   // passwordCommand is an explicit authentication choice; it must not be
   // shadowed by a stale stored password.
@@ -84,9 +92,10 @@ async function resolvePassword(host: HostConfig): Promise<{ password: string | n
     try {
       const { stdout } = await execCommand("/bin/sh", ["-c", host.passwordCommand], { timeout: 15000, maxBuffer: 1024 * 1024 });
       const value = stdout.trim();
-      return value ? { password: value, error: null } : { password: null, error: st(`passwordCommand 没有输出（${host.name}）`, `passwordCommand produced no output (${host.name})`) };
-    } catch (error) {
-      return { password: null, error: st(`passwordCommand 执行失败（${host.name}）：${error instanceof Error ? error.message : String(error)}`, `passwordCommand failed (${host.name}): ${error instanceof Error ? error.message : String(error)}`) };
+      return value ? { password: value, error: null } : { password: null, error: helperError() };
+    } catch {
+      // execCommand may include the entire command and stderr in its error.
+      return { password: null, error: helperError() };
     }
   }
   if (host.password) return { password: host.password, error: null };
@@ -124,12 +133,11 @@ function remoteCommand(host: HostConfig, archiveRetentionDays?: number): string 
   return command;
 }
 
-function cleanSshError(exitCode: number | null, stderr: string): string {
+function cleanSshError(stderr: string): string {
   if (/command not found/.test(stderr)) return st("远端缺少可用的 JS 运行时（可在主机配置里指定 nodePath）", "Remote has no usable JS runtime (set nodePath in the host config)");
   if (/Permission denied/.test(stderr)) return st("SSH 认证失败（检查密码 / 密钥配置）", "SSH authentication failed (check password/key settings)");
   if (/Host key verification failed/.test(stderr)) return st("SSH Host Key 校验失败", "SSH host key verification failed");
-  const tail = stderr.trim().split("\n").map((line) => line.trim()).filter(Boolean).slice(-2).join(" | ");
-  return tail ? tail.slice(0, 400) : `ssh exited with code ${exitCode}`;
+  return connectionError();
 }
 
 interface SshExecOptions {
@@ -146,7 +154,12 @@ async function executeSsh(host: HostConfig, pluginDataDir: string, command: stri
   const { password, error: passwordError } = await resolvePassword(host);
   if (passwordError) return { ok: false, error: passwordError, stdout: "", stderr: "", exitCode: null };
   if (password) {
-    const askpass = await ensureAskpass(pluginDataDir);
+    let askpass: string;
+    try {
+      askpass = await ensureAskpass(pluginDataDir);
+    } catch {
+      return { ok: false, error: helperError(), stdout: "", stderr: "", exitCode: null };
+    }
     args.push("-o", "BatchMode=no", "-o", "NumberOfPasswordPrompts=1", "-o", "PreferredAuthentications=password,keyboard-interactive");
     env.SSH_ASKPASS = askpass;
     env.SSH_ASKPASS_REQUIRE = "force";
@@ -162,8 +175,8 @@ async function executeSsh(host: HostConfig, pluginDataDir: string, command: stri
     let child;
     try {
       child = spawnProcess("ssh", args, { stdio: "pipe", env });
-    } catch (error) {
-      resolve({ ok: false, error: st(`无法启动 ssh：${error instanceof Error ? error.message : String(error)}`, `Failed to start ssh: ${error instanceof Error ? error.message : String(error)}`), stdout: "", stderr: "", exitCode: null });
+    } catch {
+      resolve({ ok: false, error: connectionError(), stdout: "", stderr: "", exitCode: null });
       return;
     }
     let stdout = "";
@@ -178,7 +191,7 @@ async function executeSsh(host: HostConfig, pluginDataDir: string, command: stri
     };
     const timer = setTimeout(() => {
       void terminateProcess(child).catch(() => {});
-      finish({ ok: false, error: st(`拉取超时（${Math.round(timeoutMs / 1000)}s）`, `Pull timed out (${Math.round(timeoutMs / 1000)}s)`), stdout: "", stderr: stderr.slice(-400), exitCode: null });
+      finish({ ok: false, error: st(`拉取超时（${Math.round(timeoutMs / 1000)}s）`, `Pull timed out (${Math.round(timeoutMs / 1000)}s)`), stdout: "", stderr: "", exitCode: null });
     }, timeoutMs);
     timer.unref?.();
     child.stdout.setEncoding("utf8");
@@ -188,21 +201,21 @@ async function executeSsh(host: HostConfig, pluginDataDir: string, command: stri
       stdoutBytes += Buffer.byteLength(chunk);
       if (stdoutBytes > options.maxBytes) {
         void terminateProcess(child).catch(() => {});
-        finish({ ok: false, error: st("采集器输出超过大小上限", "Collector output exceeded the size limit"), stdout: "", stderr: stderr.slice(-400), exitCode: null });
+        finish({ ok: false, error: st("采集器输出超过大小上限", "Collector output exceeded the size limit"), stdout: "", stderr: "", exitCode: null });
       }
     });
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
       if (stderr.length > MAX_STDERR_BYTES) stderr = stderr.slice(-MAX_STDERR_BYTES);
     });
-    child.on("error", (error) => {
-      finish({ ok: false, error: st(`ssh 进程错误：${error.message}`, `ssh process error: ${error.message}`), stdout: "", stderr: "", exitCode: null });
+    child.on("error", () => {
+      finish({ ok: false, error: connectionError(), stdout: "", stderr: "", exitCode: null });
     });
     child.on("close", (code) => {
       if (code === 0) {
         finish({ ok: true, error: null, stdout, stderr, exitCode: code });
       } else {
-        finish({ ok: false, error: cleanSshError(code, stderr), stdout: "", stderr, exitCode: code });
+        finish({ ok: false, error: cleanSshError(stderr), stdout: "", stderr: "", exitCode: code });
       }
     });
     child.stdin.on("error", () => {});
@@ -239,7 +252,11 @@ export async function testHost(host: HostConfig, pluginDataDir: string): Promise
   ].join("\n");
   const result = await executeSsh(host, pluginDataDir, command, { timeoutMs: 25000, maxBytes: 256 * 1024 });
   if (!result.ok) return { ok: false, detail: result.error ?? st("连接失败", "Connection failed") };
-  const output = `${result.stdout}${result.stderr}`.trim();
-  const hasNode = /^v\d+\./m.test(output);
-  return { ok: hasNode, detail: output.slice(0, 1200) || st("（无输出）", "(no output)") };
+  // Login scripts and runtime diagnostics can contain secrets. Return recognized facts only.
+  const version = /^v\d{1,4}\.\d{1,4}\.\d{1,4}\b/m.exec(result.stdout)?.[0];
+  if (!version) return { ok: false, detail: st("未检测到可用的 JS 运行时，请检查 nodePath。", "No JS runtime detected. Check nodePath in the host settings.") };
+  const roots = [".claude/projects", ".codex/sessions", ".pi/agent/sessions"];
+  const lines = result.stdout.split("\n");
+  const found = roots.filter(root => lines.some(line => line.startsWith("found ") && line.endsWith("/" + root)));
+  return { ok: true, detail: [version, ...found].join("\n") };
 }

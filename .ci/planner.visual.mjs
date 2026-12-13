@@ -7,7 +7,7 @@ const catalog = [{ provider: 'codex', status: 'ready', modes: [{ id: 'auto' }], 
   { id: 'gpt-6-sol', contextWindowMaxTokens: 128000 }, { id: 'gpt-6-astra', contextWindowMaxTokens: 128000 },
 ] }]
 const frames = []
-for (const width of [390, 1300]) {
+for (const width of [320, 390, 810, 1300]) {
   const app = await mountPlanner({ compact: width < 810, reply: (_, input) => route(input, [], catalog) })
   try {
     await app.press('Complex')
@@ -21,4 +21,4 @@ for (const width of [390, 1300]) {
   }
 }
 if (process.env.CI === 'true') await checkPreviews(frames)
-else console.log('Prepared two Team planner previews. Browser checks and PNG artifacts run in CI.')
+else console.log('Prepared four Team planner previews. Browser checks and PNG artifacts run in CI.')

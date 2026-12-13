@@ -1,4 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { ModelPicker } from "./client/model-picker";
 import { TeamPlanner } from "./client/planner";
 
 export default function contribute(client: PluginClientContext) {
@@ -8,5 +9,6 @@ export default function contribute(client: PluginClientContext) {
     keywords: ["team", "planner", "models", "agents", "orchestrator", "preview", "routing"],
     onSelect(context) { context.openScreen({ screenId: "team-planner" }); },
   });
-  return () => { command(); screen(); };
+  const picker = client.addComposerItem({ id: "model-for-task", Component: ModelPicker });
+  return () => { picker(); command(); screen(); };
 }

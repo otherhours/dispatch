@@ -17,9 +17,11 @@ Eight independent plugins for [Paseo](https://paseo.sh), maintained by Otherhour
 
 The latest changes are in development. The seven plugins at `v2026.12.13` predate Dispatch, Matchday, Form, outcome routing and Team drafts. Review the source and use the same full commit SHA for each plugin when testing these features on an isolated host.
 
-1. Open **Dispatch** and check for waiting agents or blocked merge requests. Copy a handoff for one request.
-2. In Command Center, choose **Orchestrator · Plan a team**. Preview the roles, models and handoffs. Use **Team drafts** in the composer to prepare a task.
-3. Open **Matchday** in Office to follow the team and jump into a waiting session.
+For a single task, select **Model for task** in a new Codex draft. Choose the task and model you want. Your prompt stays in the composer. For a larger change, try this workflow.
+
+1. In **Dispatch**, choose **Copy handoff** for one merge request. Paste it into the composer. For a CI failure you can add **Team drafts → Triage CI**. Review the text before sending.
+2. To plan a follow-up change, choose **Orchestrator · Plan a team** in Command Center. Copy the routing request and paste it next to your task in a [marked Orchestrator chat](orchestrator/#preview-in-a-chat). You can also start in the composer with **Team drafts → Route task**.
+3. Review the proposed stage and approve the workers you want the lead to start. Open **Matchday** in Office to follow the team or jump into a waiting session.
 4. Choose **Rate this agent** in Command Center or record a result in **Agent Usage → Form**. You can copy the recent totals into a future routing preview. Each transfer is explicit.
 
 ## Install a plugin
