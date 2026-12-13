@@ -117,6 +117,7 @@ import { fullscreenTheme } from "./fullscreen-theme.js";
 import { FullscreenHeader, type SidebarControls } from "./fullscreen-header.js";
 import type { ColumnState } from "./use-column.js";
 import { LibraryCard } from "./library-card.js";
+import { MatchdayCard, useMatchday } from "./matchday-card.js";
 import { NotesCard } from "./notes-card.js";
 import { leaveFullscreenAfter, lockEscape, pageUsesEscape, unlockEscape } from "./world/escape.js";
 import { todayZone } from "./notes-text.js";
@@ -2121,6 +2122,7 @@ function OfficeFloorSurface(props: OfficeSurfaceInput & { floors: FloorChoice })
   const history = useTimelineCard(live);
   const alerts = useAlerts(live);
   const board = useBoardSheet(model, live);
+  const matchday = useMatchday(office, model, live);
   const dutyCard = useCardOpening(live);
   // Until the host sends its duty list (an older host has none) nothing offers the duty board.
   const openDuties = model.dutyList === null ? undefined : dutyCard.show;
@@ -2196,6 +2198,7 @@ function OfficeFloorSurface(props: OfficeSurfaceInput & { floors: FloorChoice })
     showAgentWorkspace,
   );
   const selectFromBoard = useBoardSelect(board.close, panels.selectAgent);
+  const sessionFromMatchday = useBoardSelect(matchday.close, openSession);
   const openFromAllHosts = useAllHostsJump(floors, model.agents, panels.selectAgent);
   // The writer opens in the column like any session; the office is left only by "Open in workspace".
   const openWriter = useCallback(
@@ -2262,6 +2265,7 @@ function OfficeFloorSurface(props: OfficeSurfaceInput & { floors: FloorChoice })
       shortcutsOf(
         floorHost === null
           ? [
+              [matchday.entry, "Users"],
               [janitorEntry, "Brush"],
               [standup.entry, "NotebookPen"],
               [reviews.entry, "GitPullRequest"],
@@ -2270,7 +2274,15 @@ function OfficeFloorSurface(props: OfficeSurfaceInput & { floors: FloorChoice })
             ]
           : [],
       ),
-    [floorHost, janitorEntry, standup.entry, reviews.entry, qa.entry, library.entry],
+    [
+      floorHost,
+      matchday.entry,
+      janitorEntry,
+      standup.entry,
+      reviews.entry,
+      qa.entry,
+      library.entry,
+    ],
   );
   const cards = useMemo(
     () =>
@@ -2519,6 +2531,14 @@ function OfficeFloorSurface(props: OfficeSurfaceInput & { floors: FloorChoice })
         onOpenSession={openSession}
         styles={styles}
         onClose={closeCard}
+      />
+      <MatchdayCard
+        open={matchday.open}
+        model={model}
+        tasks={tasks.rows}
+        streamer={recap.streamer}
+        onOpenSession={sessionFromMatchday}
+        onClose={matchday.close}
       />
       <MachineCard
         workspaces={office.state.workspaces}

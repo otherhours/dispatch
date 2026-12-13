@@ -5,9 +5,23 @@ Choose an action in the composer. Each one preserves your existing text and adds
 | Action | Draft |
 | --- | --- |
 | Second review | Ask a Reviewer to inspect a change, or review in the same conversation. |
-| Watch MR | Fill in the selected GitLab merge request URL to follow checks and comments. |
+| Watch MR | Ask the agent to follow checks and comments on a GitLab merge request. |
 | Check UI | Check a local preview on desktop and mobile. |
 | Handoff brief | Summarize decisions, changes and outstanding work. |
+
+## Team drafts
+
+Open **Team drafts** in the composer or its overflow menu. Search for a name or keyword such as `quota`, `pipeline` or `rating`. The menu and MR link recognition are part of this checkout. The older `v2026.12.13` release below includes the four original actions.
+
+| Action | When to use it |
+| --- | --- |
+| Route task | Start with your task or fill the selected placeholder. Preview a plan with roles, model choices and blockers. If Orchestrator is unavailable, the draft asks for a plan in the current chat. |
+| Triage CI | Paste a link from Dispatch or GitLab. Request a one-time check of the latest commit and a repair handoff. |
+| Rate result | Ask for the actual model, role, corrections and checks. Choose the outcome yourself in **Agent Usage → Form → Record result**. |
+
+**Watch MR** and **Triage CI** look for one distinct HTTPS merge request link on `gitlab.com`. They select the link in the added text so you can confirm it. They omit tab suffixes, queries and fragments from the generated link. If the target is ambiguous or missing, replace the selected `<GitLab MR URL>` placeholder. Your original text stays intact, so remove sensitive links or parameters before sending.
+
+For optional routing evidence, choose **Agent Usage → Form → Export → Copy for Orchestrator**. Review the aggregate JSON, then paste it next to your task in a [configured Orchestrator chat](../orchestrator/README.md) before choosing **Route task**. The plugin never reads ratings or the clipboard on its own.
 
 ## Data and permissions
 

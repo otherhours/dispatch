@@ -673,6 +673,7 @@ test("an agent waiting on a permission on another host's floor is counted and li
   expect(container.textContent).toContain("Needs permission");
   // The stand-up, the janitor and the other cards of this host's boards are not offered there.
   expect(container.textContent).not.toContain("Stand-up");
+  expect(container.textContent).not.toContain("Matchday");
 });
 
 test("Duty board is offered once the host has sent its duty list, not before", async () => {
@@ -1563,6 +1564,76 @@ test("a half-typed reply survives a dismissed sheet on a phone, and Close clears
 
 const BO: OfficeAgent = { ...ADA, id: "bo", title: "Bo" };
 
+test("Matchday on a phone keeps the shirt with its session across live changes", async () => {
+  compact = true;
+  await mount();
+  const waiting: OfficeAgent = {
+    ...BO,
+    parentAgentId: ADA.id,
+    permissions: [{ id: "p1", kind: "question", title: "Private question" }],
+  };
+  await act(async () =>
+    deliver?.({ type: "snapshot", state: { ...OFFICE_WITH_ONE_AGENT, agents: [ADA, waiting] } }),
+  );
+  await openAttention();
+  await press("Matchday: Team sheet · 2 agents");
+  const card = () => container.querySelector('section[aria-label="Matchday"]');
+  expect(card()?.innerHTML).not.toMatch(/Private question|shop-api|Ada|\bBo\b|claude/);
+  expect(card()?.textContent).toContain("Opening a session shows its contents.");
+  expect(card()?.textContent).toContain("Waiting on 1 sub-agent");
+  await press("Action, 1");
+  expect(labelled("Action, 1")?.getAttribute("aria-pressed")).toBe("true");
+  expect(card()?.textContent).not.toContain("Waiting on 1 sub-agent");
+  expect(card()?.textContent).toContain("Supports #01");
+  await act(async () => deliver?.({ type: "agents", agents: [BO] }));
+  expect(card()?.textContent).toContain("No requests, blocked tasks, stalls or errors.");
+  await press("Bench, 1");
+  await pressFirst("Open session #02");
+  expect(card()).toBeNull();
+  expect(labelled("Close Bo")).not.toBeNull();
+  expect(sheet()?.textContent).toContain("Reading the ledger");
+  expect(opened).toEqual([]);
+});
+
+test("Matchday drops its sheet on disconnect and does not reopen on reconnect", async () => {
+  compact = false;
+  await mount();
+  await seeAda();
+  await openAttention();
+  await pressFirst("Matchday:");
+  expect(labelled("Matchday")).not.toBeNull();
+  subscriptionStatus = "error";
+  await mount();
+  expect(labelled("Matchday")).toBeNull();
+  subscriptionStatus = "live";
+  await mount();
+  expect(labelled("Matchday")).toBeNull();
+});
+
+test("Matchday updates request age while open and releases its clock when the request clears", async () => {
+  compact = false;
+  await mount();
+  await seeAda({
+    permissions: [{ id: "p1", kind: "plan", title: "Private plan" }],
+    permissionSince: "2026-11-17T09:00:00.000Z",
+  });
+  await openAttention();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  try {
+    vi.setSystemTime(new Date("2026-11-17T09:00:40.000Z"));
+    await pressFirst("Matchday:");
+    const card = labelled("Matchday");
+    expect(card?.textContent).toContain("Has a plan to review · Waiting <1m");
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(card?.textContent).toContain("Waiting 1m");
+    await seeAda();
+    expect(card?.textContent).toContain("Idle");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 /** The agent's card from the floor's list, and its Open session. */
 async function openSessionOf(title: string): Promise<void> {
   const row = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find((button) =>
@@ -1774,6 +1845,11 @@ test("wide fullscreen gives Sessions its own rail and opens the chosen conversat
       await pressFirst("Office cards");
       expect(surface.querySelector('dialog[open][aria-label="Office"]')).not.toBeNull();
       expect(container.querySelector('[aria-label="Timeline"]')).toBeNull();
+      await pressFirst("Matchday:");
+      expect(surface.querySelectorAll("dialog[open]")).toHaveLength(1);
+      expect(surface.querySelector('dialog[open][aria-label="Matchday"]')).not.toBeNull();
+      await press("Close Matchday");
+      await pressFirst("Office cards");
       await pressFirst("Stand-up:");
       expect(surface.querySelectorAll("dialog[open]")).toHaveLength(1);
       expect(surface.querySelector('dialog[open][aria-label="Stand-up"]')).not.toBeNull();

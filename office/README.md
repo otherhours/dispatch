@@ -2,6 +2,17 @@
 
 Open Office and choose Full screen to see agents in a green and gold workspace. Use streamer mode for reduced display detail. Check the workspace and active agent before sending any instruction.
 
+## Matchday
+
+On your own host, open **Office cards → Matchday** or **Attention → Matchday** on a phone. The team sheet appears when a live office has agents at their desks. It closes if the host disconnects.
+
+- **Squad** shows each agent once. Shirt numbers stay with agents until you close the sheet, even when the list changes order.
+- **Action** puts requests first, oldest known wait first, followed by blocked tasks and duties, session errors and stalled claims.
+- **In play** includes agents working, starting or waiting on sub-agents. A row marked **Supports #01** belongs to agent 01, even across workspaces.
+- **Bench** shows idle agents without an alert.
+
+Choose a row to open that agent’s session inside Office. Opening a row sends no instructions and grants no permissions. Streamer mode hides names, providers and workspace details on the team sheet. **Opening a session reveals the conversation.** The sheet uses existing Office events and keeps its numbers in memory only.
+
 ## Data and permissions
 
 Office reads local agent and session activity and can interact with agents and files. SSH monitoring is disconnected. Streamer mode starts on. History Vault, undo, weather and automatic starts start off. Enabling the vault creates additional local conversation copies. Keep external branding, trackers, webhooks and Telegram unconfigured unless you intend to share data. Review [helper exclusions](docs/office.md) and [component provenance](vendor/SOURCES.md).
