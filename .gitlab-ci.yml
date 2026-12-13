@@ -123,6 +123,14 @@ tools:
     - changes: [".gitlab-ci.yml", ".ci/**/*", "tools/**/*"]
   script: [npm test]
 
+dispatch:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "dispatch/**/*"]
+  script:
+    - cd dispatch
+    - node --experimental-strip-types --test tests/*.test.mjs
+
 orchestrator:
   rules:
     - if: '$CI_COMMIT_TAG'
@@ -145,18 +153,23 @@ usage:
   extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "usage/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "usage/**/*", "orchestrator/**/*"]
   script:
     - npm run build:collector
     - git diff --exit-code -- server/remote/collector.bundle.js server/remote/collector.script.ts
     - npm run check
     - node --import tsx scripts/otherhours.test.ts
+    - node --import tsx --test ../.ci/form-routing.test.mjs
 
 polish:
   extends: .npm
+  artifacts:
+    when: always
+    paths: [previews/*.png]
+    expire_in: 3 days
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*"]
   script:
     - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
@@ -164,13 +177,17 @@ polish:
     - |
       node --input-type=module -e "const shell = await import('./server/headless-shell.ts'); await shell.installHeadlessShell(); if (!shell.headlessShell()) process.exit(1)"
     - npm test
+    - npm ci --prefix ../office --ignore-scripts --no-audit --no-fund
+    - node --experimental-strip-types ../.ci/dispatch.visual.mjs
+    - node --experimental-strip-types ../.ci/planner.visual.mjs
 
 office:
   extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "office/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "office/**/*", "dispatch/**/*", "orchestrator/**/*"]
   script:
+    - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs
     - npm run check:world
     - npm run check:genui
     - npm run typecheck

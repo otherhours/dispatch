@@ -1,16 +1,26 @@
 # Paseo plugins
 
-Seven independent plugins for [Paseo](https://paseo.sh), maintained by Otherhours. Install just the ones you want. Each directory contains a plugin manifest, instructions and licensing details.
+Eight independent plugins for [Paseo](https://paseo.sh), maintained by Otherhours. Install just the ones you want. Each directory contains a plugin manifest, instructions and licensing details.
 
 | Plugin | Choose it for | What to know |
 | --- | --- | --- |
+| [Dispatch](dispatch/) | Live agent attention queue and GitLab merge requests | GitLab checks are manual. The host chooses which projects are visible. |
 | [Newton Heath](theme/) | Green and gold dark and light palettes | Client only. Select a palette in Appearance. |
-| [Composer tools](tools/) | Reviews, GitLab checks, UI checks and handoffs | Actions prepare editable drafts. You decide when to send them. |
-| [Orchestrator](orchestrator/) | Planning multi-agent work with available profiles and models | The lead controls worker launches. Start with a routing preview. |
-| [Agent Usage](usage/) | Session totals, budgets and cost estimates | Reads local agent logs. Remote collection requires SSH configuration. |
+| [Composer tools](tools/) | Review, triage, routing and handoff drafts | Actions prepare editable drafts. You decide when to send them. |
+| [Orchestrator](orchestrator/) | Planning multi-agent work with profiles, models and optional past results | The lead controls worker launches. Start with a routing preview. |
+| [Agent Usage](usage/) | Session totals, budgets and manual outcome tracking | Reads local agent logs. Remote collection requires SSH configuration. |
 | [Bots](bots/) | Personal assistants, memory and scheduled tasks | Automatic memory extraction starts off. Review the provider settings before enabling it. |
 | [Chat Polish](polish/) | Chat layouts, typography and HTML tools | Optional browser and icon downloads. |
-| [Office 3D](office/) | Following agents in a shared 3D workspace | Reads session activity. Streamer mode starts on. |
+| [Office 3D](office/) | Following agents on the Matchday team sheet and in a shared 3D workspace | Reads session activity. Streamer mode starts on. |
+
+## Try the new workflow
+
+The latest changes are in development. The seven plugins at `v2026.12.13` predate Dispatch, Matchday, Form, outcome routing and Team drafts. Review the source and use the same full commit SHA for each plugin when testing these features on an isolated host.
+
+1. Open **Dispatch** and check for waiting agents or blocked merge requests. Copy a handoff for one request.
+2. In Command Center, choose **Orchestrator · Plan a team**. Preview the roles, models and handoffs. Use **Team drafts** in the composer to prepare a task.
+3. Open **Matchday** in Office to follow the team and jump into a waiting session.
+4. Choose **Rate this agent** in Command Center or record a result in **Agent Usage → Form**. You can copy the recent totals into a future routing preview. Each transfer is explicit.
 
 ## Install a plugin
 
