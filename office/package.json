@@ -42,7 +42,7 @@
     "@types/react": "~19.2.0",
     "@types/react-dom": "~19.2.0",
     "esbuild": "0.28.1",
-    "jsdom": "^20.0.3",
+    "jsdom": "29.1.1",
     "oxfmt": "0.82.0",
     "oxlint": "1.61.0",
     "react": "19.2.3",
@@ -54,6 +54,14 @@
     "zod": "^4.4.3"
   },
   "engines": {
-    "node": ">=20.11"
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
+  },
+  "overrides": {
+    "@react-native/dev-middleware": {
+      "open": "11.0.4"
+    },
+    "fbjs": {
+      "cross-fetch": "npm:node-fetch-native@1.6.7"
+    }
   }
 }

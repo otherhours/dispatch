@@ -46,3 +46,35 @@ test("Skill preview separates YAML metadata from Markdown instructions", async (
     metadata: "name: [", body: "# Instructions",
   });
 });
+
+test("edits preserve blank lines, line endings and whole-file additions or deletions", async () => {
+  const { textDiff } = await import("../client/review-content.ts");
+  assert.deepEqual(textDiff("", ""), []);
+  assert.deepEqual(textDiff("", "a\r\n\r\n"), [
+    { kind: "add", text: "a" },
+    { kind: "add", text: "" },
+  ]);
+  assert.deepEqual(textDiff("a\n", ""), [{ kind: "remove", text: "a" }]);
+  assert.deepEqual(textDiff("a\n", "a"), [
+    { kind: "remove", text: "a" },
+    { kind: "add", text: "a" },
+  ]);
+  assert.deepEqual(textDiff("a\r\nx\r\nb\r\n", "a\r\ny\r\nb\r\n"), [
+    { kind: "context", text: "a" },
+    { kind: "remove", text: "x" },
+    { kind: "add", text: "y" },
+    { kind: "context", text: "b" },
+  ]);
+});
+
+test("large edit timeouts show the entire replacement without a partial diff", async (t) => {
+  const { textDiff } = await import("../client/review-content.ts");
+  let now = 0;
+  t.mock.method(Date, "now", () => (now += 101));
+  const left = ["same", ...Array(150).fill("old")];
+  const right = ["same", ...Array(150).fill("new")];
+  assert.deepEqual(textDiff(left.join("\n"), right.join("\n")), [
+    ...left.map(text => ({ kind: "remove", text })),
+    ...right.map(text => ({ kind: "add", text })),
+  ]);
+});

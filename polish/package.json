@@ -28,8 +28,8 @@
     "@getpaseo/plugin": "0.16.0",
     "@types/node": "^24.19.2",
     "@types/react": "~19.2.0",
-    "react": "19.1.0",
-    "react-native": "0.81.5",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
   },
@@ -37,5 +37,10 @@
     "@getpaseo/protocol": "0.16.0",
     "pele": "1.7.0",
     "sharp": "0.35.5"
+  },
+  "overrides": {
+    "@react-native/dev-middleware": {
+      "open": "11.0.4"
+    }
   }
 }

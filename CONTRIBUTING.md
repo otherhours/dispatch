@@ -11,3 +11,9 @@ Use Node 22.18 or newer in the Node 22 line. Run commands in the plugin director
 Merge requests run the checks for changed folders. Shared CI changes and release tags run the full suite. Every pipeline runs the [repository security checks](SECURITY.md#pipeline-checks). Contributors should use their own fork pipelines. Maintainers should inspect pipeline changes before running code on isolated hosted runners.
 
 Keep main protected. Release from a green main commit with a protected version tag. Verify the tag pipeline installs and removes all seven plugins from their individual Git paths. Update the pinned installation examples when preparing the next version. Review dependency and image digest changes in a separate merge request.
+
+### Plugin tooling
+
+Bots, Chat Polish, Office and Usage use React Native for type checking. Paseo provides the running client. These packages do not run a standalone React Native development server. The `open` override is scoped to the development middleware. Its ESM export differs from the older debugger launcher's CommonJS interface, so review that override before enabling a standalone debugger.
+
+Bots pins the HTML parser used by `html-to-text`. Run the mail and review preview tests with production dependencies as well as the full suite. Office tests use jsdom and React Native Web. In its development dependencies, the `fbjs` fetch fallback uses `node-fetch-native` so it can use the Node runtime's fetch implementation. Recheck these overrides when updating their parent packages.

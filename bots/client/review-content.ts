@@ -1,4 +1,4 @@
-import { diffLines } from "diff";
+import diffSequence from "@jest/diff-sequences";
 import { isMap, isScalar, parseDocument } from "yaml";
 import type { BotAgentConfig } from "../shared/bots";
 import { skillFrontMatter } from "../shared/skill-markdown.ts";
@@ -57,28 +57,53 @@ type DiffRow = {
 
 const contextLines = 3;
 
+// Keep the terminators during comparison so a missing final newline is visible.
+function splitLines(text: string): string[] {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length - 1; i++) lines[i] += "\n";
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
 export function textDiff(before: string, after: string): DiffRow[] {
   if (before === after) return [];
-  const changes = diffLines(before, after, { timeout: 100 }) ?? [
-    { removed: true, added: false, value: before },
-    { removed: false, added: true, value: after },
-  ];
+  const left = splitLines(before);
+  const right = splitLines(after);
   const rows: DiffRow[] = [];
-  for (const [index, { value, added, removed }] of changes.entries()) {
-    if (!value) continue;
-    const lines = value.replace(/\r?\n$/, "").split(/\r?\n/);
-    if (added || removed) {
-      for (const text of lines) rows.push({ kind: added ? "add" : "remove", text });
-      continue;
-    }
-    const head = index > 0 ? Math.min(contextLines, lines.length) : 0;
-    const tail = index < changes.length - 1 ? Math.max(head, lines.length - contextLines) : lines.length;
-    function appendContext(start: number, end: number) {
-      for (const text of lines.slice(start, end)) rows.push({ kind: "context", text });
-    }
-    appendContext(0, head);
-    if (tail > head) rows.push({ kind: "gap" });
-    appendContext(tail, lines.length);
+  let oldIndex = 0;
+  let newIndex = 0;
+  function append(kind: "context" | "add" | "remove", line: string) {
+    rows.push({ kind, text: line.replace(/\r?\n$/, "") });
   }
+  function changeUntil(oldEnd: number, newEnd: number) {
+    while (oldIndex < oldEnd) append("remove", left[oldIndex++]);
+    while (newIndex < newEnd) append("add", right[newIndex++]);
+  }
+
+  // Fall back to a whole-file replacement if a large edit takes too long.
+  const deadline = Date.now() + 100;
+  const timeout = new Error("Preview time limit");
+  let comparisons = 0;
+  try {
+    diffSequence(left.length, right.length, (a, b) => {
+      if (++comparisons % 1024 === 0 && Date.now() >= deadline) throw timeout;
+      return left[a] === right[b];
+    }, (count, a, b) => {
+      changeUntil(a, b);
+      const head = a || b ? Math.min(contextLines, count) : 0;
+      const more = a + count < left.length || b + count < right.length;
+      const tail = more ? Math.max(head, count - contextLines) : count;
+      for (let i = 0; i < head; i++) append("context", left[a + i]);
+      if (tail > head) rows.push({ kind: "gap" });
+      for (let i = tail; i < count; i++) append("context", left[a + i]);
+      oldIndex = a + count;
+      newIndex = b + count;
+    });
+  } catch (error) {
+    if (error !== timeout) throw error;
+    rows.length = 0;
+    oldIndex = newIndex = 0;
+  }
+  changeUntil(left.length, right.length);
   return rows;
 }

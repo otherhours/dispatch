@@ -16,9 +16,9 @@
     "@types/proxy-from-env": "^1.0.4",
     "@types/react": "~19.2.0",
     "@types/yauzl": "3.4.0",
-    "react": "19.1.0",
-    "react-dom": "^19.1.0",
-    "react-native": "0.81.5",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
     "typescript": "^5.9.3",
     "ws": "^8.23.1",
     "zod": "^4.4.3"
@@ -27,8 +27,8 @@
   "dependencies": {
     "@getpaseo/client": "0.19.1",
     "@getpaseo/protocol": "0.19.1",
+    "@jest/diff-sequences": "30.5.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "diff": "^9.0.0",
     "html-to-text": "^10.0.1",
     "imapflow": "^2.12.2",
     "nodemailer": "^10.6.4",
@@ -46,5 +46,13 @@
   "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/bots",
   "bugs": {
     "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+  },
+  "overrides": {
+    "@react-native/dev-middleware": {
+      "open": "11.0.4"
+    },
+    "html-to-text": {
+      "htmlparser2": "12.0.0"
+    }
   }
 }

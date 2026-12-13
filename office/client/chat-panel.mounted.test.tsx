@@ -196,7 +196,12 @@ async function chat(change: ChatChange): Promise<void> {
 }
 
 function maybe(label: string, scope: ParentNode = container): HTMLElement | null {
-  return scope.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  // Compare the raw label so emoji reactions also work in jsdom's selector engine.
+  return (
+    Array.from(scope.querySelectorAll<HTMLElement>("[aria-label]")).find(
+      (node) => node.getAttribute("aria-label") === label,
+    ) ?? null
+  );
 }
 
 function labelled(label: string, scope: ParentNode = container): HTMLElement {
@@ -306,9 +311,9 @@ function touchScreen(): void {
 }
 
 const enter = (element: HTMLElement) =>
-  act(async () => void element.dispatchEvent(new MouseEvent("mouseenter")));
+  act(async () => void element.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })));
 const leave = (element: HTMLElement) =>
-  act(async () => void element.dispatchEvent(new MouseEvent("mouseleave")));
+  act(async () => void element.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" })));
 
 test("empty: the line that says how to start", async () => {
   await mount();
