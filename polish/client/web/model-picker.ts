@@ -5,7 +5,7 @@ import { BOT_ICON, PROVIDER_ICONS } from "../provider-icons";
 import { within, type ComputedStyle, type DomElement, type WebDocument } from "./dom";
 import { CTX, PERMISSION, PLAN, POP, QUESTION, SURFACE, IN_SURFACE, TAG } from "./selectors";
 
-declare const document: WebDocument;
+declare const document: WebDocument & { createElement(tag: "b"): DomElement };
 declare function getComputedStyle(el: DomElement): ComputedStyle;
 declare function requestAnimationFrame(cb: () => void): number;
 declare function setTimeout(cb: () => void, ms: number): number;
@@ -254,6 +254,11 @@ function decorateModels(pop: DomElement) {
 function wireRail(pop: DomElement, rail: DomElement) {
   const tip = document.createElement("div");
   tip.setAttribute("data-cp-tip", "");
+  // Keep the markup fixed. Provider and model metadata are plain text in both hover paths.
+  const tipTitle = document.createElement("b");
+  const tipDetail = document.createElement("span");
+  tip.appendChild(tipTitle);
+  tip.appendChild(tipDetail);
   pop.appendChild(tip);
   const itemOf = (target: unknown) => (target as DomElement | null)?.closest?.("[data-cp-provider]") ?? null;
   rail.addEventListener("click", (event) => {
@@ -274,7 +279,8 @@ function wireRail(pop: DomElement, rail: DomElement) {
     if (!item || item.getAttribute("aria-disabled") !== "true") return tip.style.setProperty("display", "none");
     const here = railProviders.find((p) => p.id === pop.querySelector('[data-cp-provider][aria-current="true"]')?.getAttribute("data-cp-provider"));
     const there = item.textContent ?? "";
-    tip.innerHTML = `<b>${esc(t("web.newChatsOnly"))}</b>${esc(t("web.providerStays", { provider: here?.label ?? t("web.itsProvider"), name: there }))}`;
+    tipTitle.textContent = t("web.newChatsOnly");
+    tipDetail.textContent = t("web.providerStays", { provider: here?.label ?? t("web.itsProvider"), name: there });
     const box = pop.getBoundingClientRect();
     const at = item.getBoundingClientRect();
     tip.style.setProperty("left", `${at.right - box.left - 24}px`);
@@ -289,7 +295,8 @@ function wireRail(pop: DomElement, rail: DomElement) {
     const parts = Array.from(row?.querySelector('[data-cp-part="model-text"]')?.children ?? []);
     if (!row || !parts.some((el) => el.scrollWidth > el.clientWidth)) return tip.style.setProperty("display", "none");
     const [name = "", description = ""] = parts.map((el) => el.textContent ?? "");
-    tip.innerHTML = `<b>${esc(name)}</b>${esc(description)}`;
+    tipTitle.textContent = name;
+    tipDetail.textContent = description;
     const box = pop.getBoundingClientRect();
     const at = row.getBoundingClientRect();
     tip.style.setProperty("left", `${at.left - box.left + 8}px`);

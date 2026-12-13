@@ -20,21 +20,44 @@ const trigger = z.object({
   }),
 });
 
-export async function readHubKey(dataPath: string, origin: string) {
-  const credential = z.object({ origin: z.url(), apiKey: z.string().trim().min(1) });
+const credential = z.object({ origin: z.string(), apiKey: z.string().trim().min(1) });
+const executionParams = z.object({ executionId: z.uuid(), daemonId: z.uuid(), runId: z.uuid() });
+
+function hubOrigin(value: string): string {
+  // A Hub may be self-hosted. Only a local development Hub can use cleartext.
+  if (!/^https?:\/\/[^\s\\/?#@]+\/?$/i.test(value)) throw new Error("HUB_NOT_CONNECTED");
+  const url = new URL(value);
+  if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    throw new Error("HUB_NOT_CONNECTED");
+  }
+  return url.origin;
+}
+
+async function readHubCredential(dataPath: string, expectedOrigin: string) {
   try {
-    const { origin: configuredOrigin, apiKey } = credential.parse(JSON.parse(await readFile(join(dataPath, "hub-read.json"), "utf8")));
-    if (new URL(configuredOrigin).origin === new URL(origin).origin) return apiKey;
+    const saved = credential.parse(JSON.parse(await readFile(join(dataPath, "hub-read.json"), "utf8")));
+    const origin = hubOrigin(saved.origin);
+    if (origin === hubOrigin(expectedOrigin)) return { origin, apiKey: saved.apiKey };
   } catch { /* A missing or invalid read credential leaves the connection unconfirmed. */ }
   throw new Error("HUB_NOT_CONNECTED");
 }
 
+export async function readHubKey(dataPath: string, origin: string) {
+  return (await readHubCredential(dataPath, origin)).apiKey;
+}
+
 export async function readHubExecutionResult(dataPath: string, execution: HubExecution) {
-  const { hubOrigin, executionId, daemonId, runId } = execution;
-  const url = new URL("/api/v1/trigger-execution", hubOrigin);
-  url.search = new URLSearchParams({ executionId, daemonId, runId }).toString();
+  // Execution metadata is an assertion to check, never a request destination.
+  // Take the destination and its key from the same daemon credential snapshot.
+  const { origin, apiKey } = await readHubCredential(dataPath, execution.hubOrigin);
+  const params = executionParams.safeParse(execution);
+  if (!params.success) throw new Error("HUB_NOT_CONNECTED");
+  const url = new URL("/api/v1/trigger-execution", origin);
+  url.searchParams.set("executionId", params.data.executionId);
+  url.searchParams.set("daemonId", params.data.daemonId);
+  url.searchParams.set("runId", params.data.runId);
   const response = await fetch(url.toString(), {
-    headers: { Authorization: "Bearer " + await readHubKey(dataPath, hubOrigin) },
+    headers: { Authorization: "Bearer " + apiKey },
     redirect: "error",
     signal: AbortSignal.timeout(5000) as RequestInit["signal"],
   });
@@ -43,8 +66,8 @@ export async function readHubExecutionResult(dataPath: string, execution: HubExe
 }
 
 export async function listHubTriggers({ origin, daemonId, apiKey, capable = false }: { origin: string; daemonId: string; apiKey: string; capable?: boolean }) {
-  async function get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-    const response = await fetch(new URL(path, origin).toString(), {
+  async function get<T>(path: "/api/v1/configuration-resources" | "/api/v1/triggers", schema: z.ZodType<T>): Promise<T> {
+    const response = await fetch(new URL(path, hubOrigin(origin)).toString(), {
       headers: { Authorization: "Bearer " + apiKey },
       redirect: "error",
       signal: AbortSignal.timeout(5000) as RequestInit["signal"],

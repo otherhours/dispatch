@@ -6,7 +6,8 @@ import { obsidianNotePath, obsidianNoteVersion, type ObsidianConnectionIssue, ty
 import { ConnectError, type ConnectCredential, type ConnectProvider } from "./connect-provider.ts";
 import { proxyUrlForHttp } from "./http-proxy.ts";
 
-const endpoint = "http://127.0.0.1:27123";
+const endpoint = "http://127.0.0.1:27123/";
+const mcpEndpoint = new URL("/mcp/", endpoint).href;
 const directConnection = { dispatcher: new Agent() };
 const receivedStatus = z.object({
   service: z.literal("Obsidian Local REST API"),
@@ -29,12 +30,12 @@ export class ObsidianConnectionError extends Error {
   }
 }
 
-async function request(key: string, path: string, signal: AbortSignal, init: RequestInit = {}) {
+function requestOptions(key: string, signal: AbortSignal, init: RequestInit = {}) {
   if (proxyUrlForHttp(endpoint)) throw new ObsidianConnectionError("proxy", "OBSIDIAN_PROXY");
   const headers = new Headers(init.headers);
   headers.set("Authorization", "Bearer " + key);
-  return fetch(endpoint + path, { ...init, ...directConnection, headers, redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]) });
+  return { ...init, ...directConnection, headers, redirect: "error" as const,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]) };
 }
 
 async function text(response: Response, limit = 96_000) {
@@ -67,9 +68,17 @@ async function assertSuccess(response: Response) {
   throw new Error(response.status === 404 ? "OBSIDIAN_NOT_FOUND" : "OBSIDIAN_REQUEST_FAILED");
 }
 
-async function fetchLocal(key: string, path: string, signal: AbortSignal, init?: RequestInit) {
+async function fetchLocal(key: string, signal: AbortSignal, action: "status" | z.infer<typeof searchInput>) {
   try {
-    return await request(key, path, signal, init);
+    const options = requestOptions(key, signal);
+    if (action === "status") return await fetch(endpoint, options);
+    // The caller controls one query value. Origin, route and result limits are fixed.
+    const search = new URL("/search/simple/", endpoint);
+    search.searchParams.set("query", action.query);
+    search.searchParams.set("contextLength", "100");
+    search.searchParams.set("maxResults", "20");
+    search.searchParams.set("maxMatchesPerFile", "5");
+    return await fetch(search, { ...options, method: "POST" });
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ObsidianConnectionError) throw error;
@@ -78,7 +87,7 @@ async function fetchLocal(key: string, path: string, signal: AbortSignal, init?:
 }
 
 export async function connectObsidian(key: string, signal: AbortSignal): Promise<ObsidianCredential> {
-  const response = await fetchLocal(key, "/", signal);
+  const response = await fetchLocal(key, signal, "status");
   await assertSuccess(response);
   let status: z.infer<typeof receivedStatus>;
   try {
@@ -94,11 +103,11 @@ export async function connectObsidian(key: string, signal: AbortSignal): Promise
 
 async function withVault<T>(credential: ObsidianCredential, signal: AbortSignal, use: (client: Client) => Promise<T>) {
   await connectObsidian(credential.key, signal);
-  const url = new URL(endpoint + "/mcp/");
-  const transport = new StreamableHTTPClientTransport(url, {
+  const transport = new StreamableHTTPClientTransport(new URL(mcpEndpoint), {
     fetch(input, init) {
-      if (new URL(String(input)).href !== url.href) throw new Error("OBSIDIAN_INVALID_SERVICE");
-      return request(credential.key, url.pathname, init?.signal ? AbortSignal.any([signal, init.signal]) : signal, init);
+      if (new URL(String(input)).href !== mcpEndpoint) throw new Error("OBSIDIAN_INVALID_SERVICE");
+      const combined = init?.signal ? AbortSignal.any([signal, init.signal]) : signal;
+      return globalThis.fetch(mcpEndpoint, requestOptions(credential.key, combined, init));
     },
   });
   const client = new Client({ name: "Paseo Bots", version: "1.0.0" });
@@ -167,8 +176,7 @@ export const obsidianProvider: ConnectProvider = {
       }
       const input = searchInput.safeParse(args);
       if (!input.success) throw new Error("CONNECT_INVALID_ARGUMENTS");
-      const params = new URLSearchParams({ query: input.data.query, contextLength: "100", maxResults: "20", maxMatchesPerFile: "5" });
-      const response = await fetchLocal(credential.key, "/search/simple/?" + params, signal, { method: "POST" });
+      const response = await fetchLocal(credential.key, signal, input.data);
       await assertSuccess(response);
       const matches = searchResult.parse(JSON.parse(await text(response)));
       return matches.filter(({ filename }) => obsidianNotePath.safeParse(filename).success);

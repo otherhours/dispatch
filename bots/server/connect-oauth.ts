@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
+import { stringify } from "node:querystring";
 import { z } from "zod";
 import { proxyHttpDispatcher, proxyUrlForHttp } from "./http-proxy.ts";
 import { ConnectError, type AuthorizationContext, type ConnectCredential } from "./connect-provider.ts";
-import type { ConnectDefinition, ConnectLocale } from "../shared/connect.ts";
+import { connectApps, type ConnectDefinition, type ConnectLocale } from "../shared/connect.ts";
 import { connectIcons } from "../shared/connect-icons.ts";
 
 type RemoteApp = Extract<ConnectDefinition, { provider: "remote-mcp" }>;
@@ -12,17 +13,23 @@ type OAuthCredential = Extract<ConnectCredential, { kind: "oauth" }>;
 type Client = { id: string };
 type OAuthFlow = { authorization: string; token: string; resource?: string; scope?: string; client: Client };
 
+// Both the MCP transport and the OAuth client use this boundary. Only bundled
+// provider definitions can authorize network origins, including on token refresh.
+const connectOrigins = Object.values(connectApps).flatMap(app => app.provider === "remote-mcp"
+  ? [new URL(app.endpoint).origin, ...app.oauth.origins] : []);
+
 export async function connectFetch(url: string | URL, init: RequestInit = {}) {
+  const destination = trustedUrl(url, connectOrigins);
   const timeout = AbortSignal.timeout(25_000);
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
-    const transport = { dispatcher: proxyHttpDispatcher(url) };
-    return await fetch(url, { ...init, ...transport, signal, redirect: "error" });
+    const transport = { dispatcher: proxyHttpDispatcher(destination) };
+    return await fetch(destination, { ...init, ...transport, signal, redirect: "error" });
   } catch {
     if (init.signal?.aborted) throw init.signal.reason;
     // Fetch rejects before receiving a provider response when CONNECT or the
     // configured proxy transport fails. Keep its raw diagnostic off the wire.
-    if (proxyUrlForHttp(url)) throw new ConnectError("proxy_failed");
+    if (proxyUrlForHttp(destination)) throw new ConnectError("proxy_failed");
     throw new ConnectError("failed");
   }
 }
@@ -36,12 +43,20 @@ async function json(url: string, init: RequestInit) {
   return response.json() as Promise<unknown>;
 }
 
-function trustedUrl(value: string, origins: readonly string[]) {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || !origins.includes(url.origin) || url.username || url.password || url.hash) {
+function trustedUrl(value: string | URL, origins: readonly string[]) {
+  let url: URL;
+  try { url = new URL(value); }
+  catch { throw new ConnectError("failed"); }
+  const origin = origins.find(candidate => candidate === url.origin);
+  if (!origin || url.protocol !== "https:" || url.username || url.password || url.href.includes("#")) {
     throw new ConnectError("failed");
   }
-  return url.href;
+  // Keep the authority from the trusted definition. Assigning the path and
+  // query separately also prevents a leading double slash from replacing it.
+  const destination = new URL(origin);
+  destination.pathname = url.pathname;
+  destination.search = url.search;
+  return destination.href;
 }
 
 async function oauthFlow(app: RemoteApp, redirect: string, signal: AbortSignal): Promise<OAuthFlow> {
@@ -83,10 +98,18 @@ const tokenResponse = z.object({
   owner: z.object({ user: z.object({ name: z.string().min(1).max(300) }).optional() }).optional(),
 });
 
-async function exchange(flow: Pick<OAuthFlow, "client" | "token" | "resource">, params: Record<string, string>, signal: AbortSignal) {
-  const body = new URLSearchParams({ ...params, client_id: flow.client.id });
-  if (flow.resource) body.set("resource", flow.resource);
-  const response = await connectFetch(flow.token, { method: "POST", body, signal });
+type Grant =
+  | { grant_type: "authorization_code"; code: string; redirect_uri: string; code_verifier: string }
+  | { grant_type: "refresh_token"; refresh_token: string };
+
+async function exchange(flow: Pick<OAuthFlow, "client" | "token" | "resource">, params: Grant, signal: AbortSignal) {
+  // Token grants are form data only. Keep the URL and transport options independent of these fields.
+  const body = stringify({
+    ...params, client_id: flow.client.id, ...(flow.resource ? { resource: flow.resource } : {}),
+  });
+  const response = await connectFetch(flow.token, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" }, body, signal,
+  });
   if (!response.ok) {
     const problem: unknown = await response.json().catch(() => null);
     const invalid = z.object({ error: z.enum(["invalid_grant", "invalid_client"]) }).safeParse(problem);

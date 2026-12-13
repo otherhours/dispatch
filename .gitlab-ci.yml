@@ -55,6 +55,8 @@ gitlab-advanced-sast:
     access: maintainer
     expire_in: 7 days
   rules:
+    # Opt into the same full scan as main on the MR head commit.
+    - if: '$GITLAB_FEATURES =~ /\bsast_advanced\b/ && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_COMMIT_TITLE =~ /\[full-sast\]/'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $GITLAB_FEATURES =~ /\bsast_advanced\b/'
       variables:
         ADVANCED_SAST_PARTIAL_SCAN: "differential"

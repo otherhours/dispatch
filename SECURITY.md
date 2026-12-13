@@ -16,6 +16,10 @@ Merge requests in this project, default branch pipelines and release tags check 
 - Before plugin tests, the policy checks published manifests, npm configuration, registry URLs and SHA-512 integrity fields. Only Bots and Chat Polish have approved install commands. Both disable lifecycle scripts.
 - Each npm test job verifies package signatures and available provenance attestations. The npm audits block runtime advisories at Low and above and development advisories at High and above.
 
+### Check a fix before merging
+
+To check a fix against the whole project before merging, include `[full-sast]` in the title of the latest commit on the source branch. Repeat the marker on subsequent commits that need a full scan.
+
 ### Existing findings
 
 [The baseline](.ci/security-baseline.json) records fingerprints of existing High findings from the first scan of the published plugin trees. It contains no raw reports. GitLab still reports these findings. Each fingerprint includes the scanner finding ID, severity, file and location or package version. Fixes must remove the corresponding fingerprints in the same merge request. The gate lists stale fingerprints to remove. Do not regenerate the baseline to pass a failing pipeline.

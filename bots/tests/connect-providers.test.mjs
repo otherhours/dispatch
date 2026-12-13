@@ -261,8 +261,11 @@ test("a localhost exclusion bypasses a failing HTTP proxy while external provide
   const local = createServer((_req, response) => response.end("loopback"));
   await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
   t.after(() => local.close());
-  const { connectFetch } = await import("../server/connect-oauth.ts");
-  assert.equal(await (await connectFetch("http://127.0.0.1:" + local.address().port)).text(), "loopback");
+  const { proxyHttpDispatcher } = await import("../server/http-proxy.ts");
+  const url = "http://127.0.0.1:" + local.address().port;
+  const dispatcher = proxyHttpDispatcher(url);
+  assert.equal(dispatcher, undefined);
+  assert.equal(await (await fetch(url, { dispatcher })).text(), "loopback");
   await connect.begin("notion", "en");
   const failed = await stateWhere(connect, "notion", ({ kind }) => kind !== "starting");
   assert.equal(failed.kind, "proxy_failed");

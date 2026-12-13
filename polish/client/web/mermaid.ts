@@ -1,12 +1,11 @@
 // Mermaid diagrams: Paseo's mermaid themed in the app's colors, Pele drawing in its place, and the redraw button.
 import { t } from "../i18n";
-import { findInAppScripts } from "./app-script";
+import { findInAppScripts, readAppScript } from "./app-script";
 import { darker, isDark, mix } from "./color";
 import type { DomElement, KeyEvent, MessageListener, WebDocument } from "./dom";
 import { MERMAID_SOURCE } from "./selectors";
 
 declare const document: WebDocument;
-declare const location: { href: string };
 declare const window: { addEventListener(type: "message", listener: MessageListener): void; removeEventListener(type: "message", listener: MessageListener): void };
 declare const HTMLIFrameElement: { prototype: { setAttribute(name: string, value: string): void } };
 declare function setTimeout(cb: () => void, ms: number): number;
@@ -85,7 +84,7 @@ export function loadMermaidDoc(): Promise<string | undefined> {
   if (paseoMermaidDoc) return Promise.resolve(paseoMermaidDoc);
   bundledMermaidDoc ??= (async () => {
     // Paseo 0.20 moved it into a lazy chunk (html-<hash>.js) whose <script> tag is gone once loaded; the main bundle names its path.
-    const found = await findInAppScripts((text) => mermaidDocIn(text) ?? MERMAID_CHUNK.exec(text)?.[0], "Paseo's mermaid");
+    const found = await findInAppScripts((text) => mermaidDocIn(text) ?? MERMAID_CHUNK.exec(text)?.[1], "Paseo's mermaid");
     const doc = found && !found.startsWith("<") ? await mermaidChunkDoc(found) : found;
     if (doc) return (paseoMermaidDoc ||= doc);
     // Look again next time.
@@ -94,13 +93,13 @@ export function loadMermaidDoc(): Promise<string | undefined> {
   return bundledMermaidDoc;
 }
 
-const MERMAID_CHUNK = /[^"'\s]*\/html-[0-9a-f]{32}\.js/;
+const MERMAID_CHUNK = /["'\x60]([^"'\x60\s]{1,1024}\/html-[0-9a-f]{32}\.js)["'\x60]/;
 async function mermaidChunkDoc(path: string) {
   try {
-    const response = await fetch(new URL(path, location.href).href);
-    return response.ok ? mermaidDocIn(await response.text()) : undefined;
-  } catch (error) {
-    console.warn("[chat-polish] Couldn't read Paseo's mermaid chunk", error);
+    const text = await readAppScript(path, "mermaid");
+    return text === undefined ? undefined : mermaidDocIn(text);
+  } catch {
+    console.warn("[chat-polish] Couldn't read Paseo's mermaid chunk");
   }
 }
 
