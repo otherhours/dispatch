@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { normalizeModelId } from "../shared/pricing";
 import { AGENT_IDS, AGENT_LABELS, DEFAULT_ARCHIVE_RETENTION_DAYS, customModelPriceSchema, dashboardConfigSchema } from "../shared/usage";
@@ -211,12 +212,23 @@ export function createUsageService(): UsageService {
     return new Set(AGENT_ORDER.filter((id) => agentsConfig[id] !== false));
   }
 
-  async function writeAgentsConfig(config: Record<string, boolean>): Promise<void> {
-    await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {});
-    const file = join(dir, AGENTS_FILE);
-    const temporary = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
-    await writeFile(temporary, JSON.stringify(config, null, 2), { mode: 0o600 });
-    await rename(temporary, file);
+  async function writeSettings(name: typeof AGENTS_FILE | typeof PREFS_FILE, data: unknown) {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, name);
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    // Only remove a file we successfully created. Never overwrite an existing temporary path.
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      try {
+        await handle.writeFile(JSON.stringify(data, null, 2));
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, file);
+    } catch (error) {
+      await unlink(temporary).catch(() => {});
+      throw error;
+    }
   }
 
   async function refreshPrefs(force: boolean): Promise<UsagePrefs> {
@@ -241,14 +253,6 @@ export function createUsageService(): UsageService {
   function applyPrefs(): void {
     if (prefs.language === "zh" || prefs.language === "en") setServerLocale(prefs.language);
     scheduleRefreshTimer();
-  }
-
-  async function writePrefs(next: UsagePrefs): Promise<void> {
-    await mkdir(dir, { recursive: true, mode: 0o700 }).catch(() => {});
-    const file = join(dir, PREFS_FILE);
-    const temporary = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
-    await writeFile(temporary, JSON.stringify(next, null, 2), { mode: 0o600 });
-    await rename(temporary, file);
   }
 
   function enqueuePrefsWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -276,7 +280,7 @@ export function createUsageService(): UsageService {
       // settings snapshot must not bring the banner back.
       if (prefs.coCreateDismissed) sanitized.coCreateDismissed = true;
       try {
-        await writePrefs(sanitized);
+        await writeSettings(PREFS_FILE, sanitized);
       } catch (error) {
         return { saved: false, error: st("保存失败：", "Save failed: ") + (error instanceof Error ? error.message : String(error)) };
       }
@@ -603,7 +607,7 @@ export function createUsageService(): UsageService {
       if (AGENT_ORDER.includes(item.id)) next[item.id] = item.enabled !== false;
     }
     try {
-      await writeAgentsConfig(next);
+      await writeSettings(AGENTS_FILE, next);
     } catch (error) {
       return { saved: false, error: st("保存失败：", "Save failed: ") + (error instanceof Error ? error.message : String(error)) };
     }

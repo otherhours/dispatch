@@ -37,6 +37,18 @@ paseo plugin ls otherhours-theme
 
 For another plugin, follow the command in its directory above. The part after `.git:` selects one folder. Each plugin has its own runtime ID and can be disabled independently.
 
+### Preview an unreleased plugin
+
+On a separate test daemon with plugins enabled, open the repository root at a reviewed commit. Use a clean checkout. Replace `dispatch` with any one of the folders above. Keep the checkout available for as long as the test daemon uses it.
+
+~~~sh
+git rev-parse HEAD
+paseo plugin install "$PWD/dispatch"
+paseo plugin ls otherhours-dispatch
+~~~
+
+The [Dispatch setup guide](dispatch/#add-gitlab-projects) covers project visibility. An empty configuration leaves GitLab off. To end the test run `paseo plugin remove otherhours-dispatch` on the same test host. Only one installation per plugin ID can be active.
+
 ## Existing installations
 
 Plugin IDs are unchanged. Existing checkouts can keep running. The old standalone Git URLs are retired, so update their source before your next upgrade.

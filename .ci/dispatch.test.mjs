@@ -105,6 +105,7 @@ test('a failed refresh clears stale results, hides daemon details and allows a f
   }
   await app.press('Copy briefing')
   assert.doesNotMatch(app.copied[0], /studio\/atlas|PRIVATE_/)
+  assert.match(app.copied[0], /GitLab check failed/)
   await app.press('Refresh GitLab')
   assert.ok(app.control('Open studio/atlas!42'))
   await app.render('remote')
@@ -171,4 +172,19 @@ test('the actual server entry registers one RPC and returns an idempotent cleanu
   cleanup()
   cleanup()
   await assert.rejects(handler({}), { name: 'AbortError' })
+})
+
+test('refresh removes the previous project list while the daemon rechecks access', async t => {
+  const pending = Promise.withResolvers()
+  const app = await start(t, { reply: n => n === 1 ? snapshot : pending.promise })
+  await app.press('Check GitLab')
+  assert.ok(app.control('Open studio/atlas!42'))
+  await app.press('Refresh GitLab')
+  assert.match(app.text(), /Checking GitLab/)
+  assert.doesNotMatch(app.container.outerHTML, /UNTRUSTED_|studio\/atlas/)
+  await app.press('Copy briefing')
+  assert.equal(app.copied.length, 0)
+  await act(async () => pending.resolve({ checkedAt, projects: [] }))
+  await app.press('Copy briefing')
+  assert.match(app.copied[0], /No GitLab projects configured/)
 })

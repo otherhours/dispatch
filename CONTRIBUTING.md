@@ -8,7 +8,7 @@ Use Node 22.18 or newer in the Node 22 line. Run commands in the plugin director
 
 ## Checks and releases
 
-Merge requests run the checks for changed folders. Shared CI changes and release tags run the full plugin suite. Changes to plugin manifests or Bots and Chat Polish package files also exercise real installs in an isolated Paseo daemon before merging. Every pipeline runs the [repository security checks](SECURITY.md#pipeline-checks). Contributors should use their own fork pipelines. Maintainers should inspect pipeline changes before running code on isolated hosted runners.
+Merge requests run the checks for changed folders. Shared CI changes and release tags run the full plugin suite. Changes to plugin manifests, entry points, the installation check or Bots and Chat Polish package files also exercise real installs in an isolated Paseo daemon before merging. Every pipeline runs the [repository security checks](SECURITY.md#pipeline-checks). Contributors should use their own fork pipelines. Maintainers should inspect pipeline changes before running code on isolated hosted runners.
 
 Keep main protected. Release from a green main commit with a protected version tag. Verify the tag pipeline installs and removes all eight plugins from their individual Git paths. Update the pinned installation examples when preparing the next version. Review dependency and image digest changes in a separate merge request.
 
@@ -18,9 +18,8 @@ Bots, Chat Polish, Office and Usage use React Native for type checking. Paseo pr
 
 Bots pins the HTML parser used by `html-to-text`. Run the mail and review preview tests with production dependencies as well as the full suite. Office tests use jsdom and React Native Web. In its development dependencies, the `fbjs` fetch fallback uses `node-fetch-native` so it can use the Node runtime's fetch implementation. Recheck these overrides when updating their parent packages.
 
-
 ## Cross-plugin checks
 
 - From `usage/`, run `node --import tsx --test ../.ci/form-routing.test.mjs` to verify that an explicit Form export can influence routing while respecting a profile pin.
-- Install the locked Office development dependencies with `npm ci --ignore-scripts` in `office/`. From the repository root, run `node --experimental-strip-types --test .ci/dispatch.test.mjs .ci/planner.test.mjs`. The mounted clients use a test host with synthetic data.
-- The Chat Polish job uses the existing pinned browser and Office's test stack to check control bounds at phone and desktop widths. See the temporary `previews/` PNG artifacts for the rendered examples. These are synthetic React Native Web frames with substitute icons. Test on an actual Paseo host before releasing.
+- Install the locked Office development dependencies with `npm ci --ignore-scripts` in `office/`. From the repository root, run `node --experimental-strip-types --test .ci/dispatch.test.mjs .ci/planner.test.mjs`. The mounted clients use a test host with synthetic data. The command `office/node_modules/.bin/tsc -p .ci/tsconfig.plugins.json` checks Dispatch and Orchestrator with the locked Office development tools.
+- The Chat Polish job uses the existing pinned browser and development packages from Office and Usage to check control bounds at phone and desktop widths. See the temporary `previews/` PNG artifacts for the rendered examples. These are synthetic React Native Web frames with substitute icons. Test on an actual Paseo host before releasing.

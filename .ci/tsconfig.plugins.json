@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "typeRoots": ["../office/node_modules/@types"],
+    "types": ["node", "react"],
+    "baseUrl": "../office/node_modules",
+    "paths": {
+      "@getpaseo/plugin": ["@getpaseo/plugin/dist/index.d.ts"],
+      "@getpaseo/plugin/*": ["@getpaseo/plugin/dist/*/index.d.ts", "@getpaseo/plugin/dist/*.d.ts"],
+      "react": ["@types/react/index.d.ts"],
+      "react/*": ["@types/react/*"]
+    }
+  },
+  "include": ["../dispatch/**/*.ts", "../dispatch/**/*.tsx", "../orchestrator/**/*.ts", "../orchestrator/**/*.tsx"],
+  "exclude": ["**/node_modules"]
+}

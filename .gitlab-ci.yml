@@ -169,7 +169,7 @@ polish:
     expire_in: 3 days
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*", "usage/**/*", "office/client/matchday*"]
   script:
     - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
@@ -178,8 +178,11 @@ polish:
       node --input-type=module -e "const shell = await import('./server/headless-shell.ts'); await shell.installHeadlessShell(); if (!shell.headlessShell()) process.exit(1)"
     - npm test
     - npm ci --prefix ../office --ignore-scripts --no-audit --no-fund
+    - npm ci --prefix ../usage --ignore-scripts --no-audit --no-fund
     - node --experimental-strip-types ../.ci/dispatch.visual.mjs
     - node --experimental-strip-types ../.ci/planner.visual.mjs
+    - node --experimental-strip-types ../.ci/matchday.visual.mjs
+    - node --experimental-strip-types ../.ci/form.visual.mjs
 
 office:
   extends: .npm
@@ -187,6 +190,7 @@ office:
     - if: '$CI_COMMIT_TAG'
     - changes: [".gitlab-ci.yml", ".ci/**/*", "office/**/*", "dispatch/**/*", "orchestrator/**/*"]
   script:
+    - ./node_modules/.bin/tsc -p ../.ci/tsconfig.plugins.json
     - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs
     - npm run check:world
     - npm run check:genui
@@ -201,9 +205,9 @@ install-check:
   timeout: 15m
   rules:
     - if: '$CI_COMMIT_TAG'
-    # Only Bots and Chat Polish install npm runtime dependencies.
+    # Check host contributions and the two plugins that install runtime dependencies.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes: ["*/paseo-plugin.json", "bots/package*.json", "polish/package*.json"]
+      changes: ["*/paseo-plugin.json", "*/index.server.ts", "*/index.client.tsx", ".ci/install-check.py", "bots/package*.json", "polish/package*.json"]
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes: [".gitlab-ci.yml", ".ci/**/*"]
   script:

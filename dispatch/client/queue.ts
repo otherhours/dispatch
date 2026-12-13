@@ -100,9 +100,10 @@ export function handoff(review: Review): string {
   ].join(" ");
 }
 
-export function briefing(counts: Counts, reviews: Review[], snapshot: DispatchSnapshot | null): string {
+export function briefing(counts: Counts, reviews: Review[], snapshot: DispatchSnapshot | null, failed = false): string {
   const lines = ["Dispatch", ...lanes.map(lane => `${labels[lane]} · ${counts[lane]}`)];
-  if (!snapshot) lines.push("GitLab was not checked.");
+  if (failed) lines.push("GitLab check failed. No merge request data available.");
+  else if (!snapshot) lines.push("GitLab was not checked.");
   else if (!snapshot.projects.length) lines.push("No GitLab projects configured.");
   else {
     const checkedAt = new Date(snapshot.checkedAt);

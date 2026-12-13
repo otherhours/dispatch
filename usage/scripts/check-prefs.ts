@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createUsageService } from "../server/service";
@@ -34,6 +34,20 @@ async function main(): Promise<void> {
       ]);
       assert.equal(dismissed.saved, true);
       assert.equal(stale.saved, true);
+      const changed = await first.agentsSet([{ id: "codex", enabled: false }]);
+      assert.equal(changed.saved, true);
+      assert.equal(JSON.parse(await readFile(join(dataDir, "agents.json"), "utf8")).codex, false);
+      if (process.platform !== "win32") {
+        for (const name of ["agents.json", "prefs.json"]) {
+          assert.equal((await stat(join(dataDir, name))).mode & 0o777, 0o600);
+        }
+      }
+      // Force an atomic replacement failure and verify that temporary data is removed.
+      await rm(join(dataDir, "agents.json"));
+      await mkdir(join(dataDir, "agents.json"));
+      assert.equal((await first.agentsSet([])).saved, false);
+      const entries = await readdir(dataDir);
+      assert.equal(entries.some(name => name.startsWith("agents.json.") && name.endsWith(".tmp")), false);
       assert.equal((await first.prefsGet()).coCreateDismissed, true, "dismissal must be monotonic");
 
       const withPricingAndRetention = await first.prefsSet({

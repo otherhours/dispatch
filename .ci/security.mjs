@@ -68,10 +68,12 @@ export function checkReport(type, report, known = []) {
   assert(report.scan?.type === type && report.scan.status === 'success' &&
     Array.isArray(report.vulnerabilities), `Invalid or incomplete ${type} scan`)
   const findings = report.vulnerabilities
+  const bySeverity = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0, Unknown: 0 }
   for (const item of findings) {
     assert(typeof item?.id === 'string' && item.id.trim() &&
-      ['Info', 'Low', 'Medium', 'High', 'Critical', 'Unknown'].includes(item.severity),
+      typeof item.severity === 'string' && Object.hasOwn(bySeverity, item.severity),
     `Invalid ${type} finding`)
+    bySeverity[item.severity]++
   }
   const remaining = new Set(known)
   let existing = 0
@@ -85,6 +87,9 @@ export function checkReport(type, report, known = []) {
     }
   }
   console.log(`${type} returned ${findings.length} findings, ${existing} known High, ${blocking} blocking`)
+  if (findings.length) {
+    console.log(Object.entries(bySeverity).map(([name, count]) => `${name} ${count}`).join(', '))
+  }
   assert(!blocking, `Review the restricted ${type} report`)
   if (remaining.size) throw new Error('Remove resolved findings from the baseline\n' + [...remaining].join('\n'))
 }

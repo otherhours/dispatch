@@ -42,6 +42,7 @@ test('fail closed on incomplete scans and invalid findings', () => {
   assert.throws(() => checkReport('sast', { scan: valid.scan }))
   assert.throws(() => checkReport('sast', report('secret_detection')))
   assert.throws(() => checkReport('sast', report('sast', 'unexpected')))
+  assert.throws(() => checkReport('sast', report('sast', '__proto__')))
 })
 
 test('block all secrets and high, critical or unclassified findings', () => {
@@ -103,6 +104,13 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   }
   assert.equal(run().status, 0)
   assert.match(run('v1').stderr, /Review the restricted dependency_scanning report/)
+  const medium = report(type, 'Medium')
+  medium.vulnerabilities[0].description = 'PRIVATE_REPORT_DETAIL'
+  write('gl-dependency-scanning-report.json', medium)
+  const release = run('v1')
+  assert.equal(release.status, 0)
+  assert.match(release.stdout, /Critical 0, High 0, Medium 1, Low 0, Info 0, Unknown 0/)
+  assert.doesNotMatch(release.stdout + release.stderr, /PRIVATE_REPORT_DETAIL/)
   write('gl-dependency-scanning-report.json', report(type))
   assert.equal(run('v1').status, 0)
   write('gl-secret-detection-report.json', report('secret_detection', 'Low'))

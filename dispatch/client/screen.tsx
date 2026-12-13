@@ -273,13 +273,15 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
   async function refresh() {
     if (inFlight.current) return;
     inFlight.current = true;
+    // Do not keep stale or newly deauthorized projects visible while checking access.
+    setSnapshot(null);
     setLoading(true);
     setFailed(false);
     try {
       const result = await check({});
       if (mounted.current) setSnapshot(result);
     } catch {
-      if (mounted.current) { setSnapshot(null); setFailed(true); }
+      if (mounted.current) setFailed(true);
     } finally {
       inFlight.current = false;
       if (mounted.current) setLoading(false);
@@ -294,7 +296,9 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
   const unchecked = !snapshot && !failed;
   const gitLabel = unchecked ? "Check GitLab" : "Refresh GitLab";
   const note = loading ? "Checking GitLab…" : failed ? "Connection unavailable" : snapshot?.projects.length
-    ? "Checked " + new Date(snapshot.checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    ? "As of " + new Date(snapshot.checkedAt).toLocaleString(undefined, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+      })
     : "On demand";
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }}
@@ -313,7 +317,8 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
               Dispatch
             </Text>
           </View>
-          <Action c={c} label="Copy briefing" icon="ClipboardList" onPress={() => copy(briefing(counts, allReviews, snapshot))} />
+          <Action c={c} label="Copy briefing" icon="ClipboardList" disabled={loading}
+            onPress={() => copy(briefing(counts, allReviews, snapshot, failed))} />
         </View>
         <FilterBar c={c} compact={compact} filter={filter} counts={counts}
           onSelect={f => { setFilter(f); setAgentLimit(0); setMrLimit(10); }} />
