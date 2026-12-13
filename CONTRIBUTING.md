@@ -8,7 +8,7 @@ Use Node 22.18 or newer in the Node 22 line. Run commands in the plugin director
 
 ## Checks and releases
 
-Merge requests run the checks for changed folders. Shared CI changes and release tags run the full suite. Every pipeline runs the [repository security checks](SECURITY.md#pipeline-checks). Contributors should use their own fork pipelines. Maintainers should inspect pipeline changes before running code on isolated hosted runners.
+Merge requests run the checks for changed folders. Shared CI changes and release tags run the full plugin suite. Changes to plugin manifests or Bots and Chat Polish package files also exercise real installs in an isolated Paseo daemon before merging. Every pipeline runs the [repository security checks](SECURITY.md#pipeline-checks). Contributors should use their own fork pipelines. Maintainers should inspect pipeline changes before running code on isolated hosted runners.
 
 Keep main protected. Release from a green main commit with a protected version tag. Verify the tag pipeline installs and removes all seven plugins from their individual Git paths. Update the pinned installation examples when preparing the next version. Review dependency and image digest changes in a separate merge request.
 
