@@ -1,23 +1,75 @@
 # Orchestrator for Paseo
 
-Plan a coding task with the models and worker profiles available in Paseo. A change can include planning, design, one implementation stage and independent review. A simple answer stays with the lead.
+Preview a team for a coding task in Command Center or an interactive Codex session. The lead gets a model, settings, a handoff and a fallback for each eligible role. Questions stay with the lead. The plugin never starts a worker.
 
-## Try a routing preview
+The Team planner, outcome ratings, checkpoints and fallbacks below are in the development checkout. The installation example uses the older `v2026.12.13` release. To try the new features, review and install a checkout that contains them.
 
-Create a Codex profile with a system prompt starting with the exact marker on the first line. Open a new interactive session with it.
+## Try the Team planner
+
+1. Open **Orchestrator · Plan a team** from Paseo's Command Center. This works before you open a chat.
+2. Choose **Change**, **Complex** and **Includes UI**. Keep **Codex only** selected to limit assignments to Codex. Optionally require a minimum context window. To include human ratings, choose **Add ratings** and paste a reviewed Form export.
+3. Choose **Preview team**. Check the roles, handoffs, model reasons, backups and any blocks. Editing the inputs clears the old lineup. No workers start.
+4. Choose **Copy routing request** and paste the request alongside your actual task in a marked chat. If you included ratings, **Copy request with ratings** includes those aggregates. Only copy and send them if the provider can receive them.
+
+The screen uses the host's default catalog. It sends the selected options and any pasted aggregate ratings to the host on preview. The screen has no workspace directory, task description or quota feed. The chat tool can recheck the actual workspace and consider fresh quota information. See the [server interface](server/README.md).
+
+## Preview in a chat
+
+Create a Codex profile with this exact marker on the first line of its system prompt. Open a new interactive session with it.
 
 ~~~text
 [otherhours-orchestrator]
-Use list_profiles and otherhours_route to propose stages. Show roles, model choices and blockers. Ask before starting any workers or sharing work with another provider.
+Use list_profiles and otherhours_route to propose stages. Show roles, model choices, handoffs and blockers. Ask before starting any workers or sharing work with another provider. Wait for every handoff in a stage before advancing.
 ~~~
 
-Ask for a preview of a standard UI change with codexOnly set to true. The tool returns a plan. The lead decides whether to launch workers with its own Paseo tools.
+Ask the lead to preview a complex UI change using Codex only. [Composer Tools](../tools/) can prepare an editable **Route task** draft. The planner takes routing fields alone, so the lead keeps the task description out of its tool input.
 
-Optional profiles named Architect, Builder, Reviewer and Designer influence routing. Eligible pinned models take priority. Otherwise the router ranks available models by task, model family, fresh quota and provider defaults. Missing quota stays unknown. Blocked stages require review. Reviewer and Designer profiles can select Antigravity for review, design or verification. Codex is the fallback.
+~~~json
+{
+  "intent": "change",
+  "complexity": "complex",
+  "ui": true,
+  "codexOnly": true
+}
+~~~
+
+For a task with eligible models, the preview proposes three stages.
+
+| Stage | Workers | What the lead checks |
+| --- | --- | --- |
+| 1 | Architect and Designer in parallel | Confirm scope, files, interaction states and acceptance checks. |
+| 2 | Builder alone | Inspect the diff and results of the agreed checks. |
+| 3 | Reviewer and Verifier in parallel | Compare independent findings against the acceptance checks. |
+
+Use `next.action` to decide what to do. On `confirm`, obtain approval before starting that stage through the lead's Paseo tools. `crossProvider` flags a pending Antigravity assignment. On `resolve`, pause the entire stage and review its blockers. On `finish`, summarize the outcomes. On `stop`, return unresolved work to the user.
+
+Once the lead has checked every handoff in a stage, preview the same task again with `completedStages` incremented. The tool omits the old assignments. If a worker fails, stop it first, add its `provider/model` to `unavailable`, then preview again. A fallback is a suggestion only. Never run overlapping writers.
+
+For changes needing repairs, reset `completedStages` to zero and set `repairRound` to 1, then 2 if needed. Each repair starts with Builder alone and requires a separate review. Round 3 stops. Start a new plan at zero if the task changes. These counters come from the lead. The planner has no persistent state and cannot verify approvals or completion.
+
+## How model selection works
+
+- Add optional Paseo profiles named Architect, Builder, Designer and Reviewer. Explorer uses Architect's settings and Verifier uses Designer's. Choose a model in a profile to pin it, or leave it unset for task-based selection.
+- The router checks provider readiness, selectable models, supervised modes, exclusions, `minContextTokens` and quota. Unknown context fails a requested minimum. Eligible pins take priority. A depleted model cannot be pinned past a zero balance.
+- Designer and Reviewer profiles configured for Antigravity enable it for design, verification and review. Codex is the fallback. Use `codexOnly` to exclude Antigravity from assignments.
+- Supply optional `limits` with `provider`, optional `model`, `remainingPct` and an ISO `fetchedAt`. The tightest fresh window applies. Expired, stale or older-than-15-minute windows are ignored. Unknown quota is `null`. For unpinned choices, 10% or less can shift providers. At 20% or less, the router prefers alternatives within the same provider.
+- Eligible models are ranked by role, complexity, family, version, headroom and the provider default. Unrecognized Codex families require a verified default or pin. The result explains its choice and includes only supported thinking options. Codex readers receive suggested read-only sandbox settings. Treat the review-only role as an instruction on other providers and check their actual permissions before delegation.
+
+## Optional outcome ratings
+
+In [Agent Usage → Form](../usage/), record human judgments and copy the recent totals. Review the JSON before sharing it in a chat. Ask the lead to include its `evidence` array in the next preview. No other plugin is required. Without an export, the same task and catalog rules apply.
+
+The router accepts up to 50 rows for exact provider, model and role combinations. Each row includes `firstPass`, `reworked`, `failed` and `updatedAt` from the most recent rating. Duplicate combinations, fewer than five ratings, future timestamps and rows older than 90 days have no effect. Reworked success counts toward the sample size and contributes zero to the numerator.
+
+~~~text
+adjustment = round(24 × (firstPass − failed) / (firstPass + reworked + failed + 5))
+~~~
+
+A 15-for-15 result adds 18 points, enough to bridge a single 14-point family preference. The adjustment is limited to 24 points in either direction within the same provider and quota tier. The output shows matched counts and identifies the original choice when ratings change a decision. These are local preferences based on human ratings. The planner cannot authenticate a pasted export.
 
 ## Data and permissions
 
-The server attaches the planner only to marked interactive Codex sessions. It reads profile configuration and provider capabilities through Paseo. Provider discovery may contact services through the host. The planner does not launch agents or send task text. Only pass availability and quota metadata to the tool. The lead controls any subsequent delegation.
+The server attaches the chat tool only to marked interactive Codex sessions or sessions with the explicit `otherhours_role=orchestrator` label. It reads profiles and provider capabilities through Paseo. Host discovery can contact configured services, even when selection is limited to Codex. The planner never reads usage logs or other plugins' files. Pasted ratings and tool inputs can appear in chat history. Keep account details, prompts, code and secrets out of them.
 
 ## Install
 

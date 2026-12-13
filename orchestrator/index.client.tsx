@@ -1,0 +1,12 @@
+import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { TeamPlanner } from "./client/planner";
+
+export default function contribute(client: PluginClientContext) {
+  const screen = client.addScreen({ id: "team-planner", title: "Team planner", Component: TeamPlanner });
+  const command = client.addCommandCenterItem({
+    id: "plan-team", context: "global", title: "Orchestrator · Plan a team", icon: "Users",
+    keywords: ["team", "planner", "models", "agents", "orchestrator", "preview", "routing"],
+    onSelect(context) { context.openScreen({ screenId: "team-planner" }); },
+  });
+  return () => { command(); screen(); };
+}

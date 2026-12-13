@@ -21,10 +21,14 @@ export { act }
 const { createRoot } = load('react-dom/client')
 const { PluginClientStateProvider, PluginRpcProvider, createEntityRefs } = load('@getpaseo/plugin/client/host')
 const native = load('react-native-web')
-const code = load('esbuild').buildSync({
-  entryPoints: [fileURLToPath(new URL('../dispatch/index.client.tsx', import.meta.url))],
-  bundle: true, write: false, packages: 'external', format: 'cjs', jsx: 'automatic',
-}).outputFiles[0].text
+function bundle(folder) {
+  return load('esbuild').buildSync({
+    entryPoints: [fileURLToPath(new URL(`../${folder}/index.client.tsx`, import.meta.url))],
+    bundle: true, write: false, packages: 'external', format: 'cjs', jsx: 'automatic',
+  }).outputFiles[0].text
+}
+const dispatch = bundle('dispatch')
+let planner
 
 const colors = {
   surface0: '#0D1916', surface1: '#14251F', surface2: '#1D312A', border: '#3A5449',
@@ -32,7 +36,10 @@ const colors = {
   statusSuccess: '#79D6A9', statusWarning: '#F0CB78', statusDanger: '#FF978C',
 }
 
-export async function mountDispatch({ agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
+export const mountDispatch = options => mount(dispatch, options)
+export const mountPlanner = options => mount(planner ??= bundle('orchestrator'), options)
+
+async function mount(code, { agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
   const copied = [], urls = [], opened = [], calls = [], toasts = [], screens = []
   const openScreen = ({ screenId }) => screens.push(screenId)
   const toast = { show: message => toasts.push(message), error: message => toasts.push(message) }
@@ -95,7 +102,7 @@ export async function mountDispatch({ agents = [], reply, compact = false, theme
   }
   const invoke = async (name, input) => {
     calls.push({ name, input: structuredClone(input) })
-    return reply(calls.length)
+    return reply(calls.length, structuredClone(input))
   }
   const container = document.createElement('div')
   document.body.append(container)
@@ -114,6 +121,15 @@ export async function mountDispatch({ agents = [], reply, compact = false, theme
     registry, container, copied, urls, opened, calls, toasts, render, control, screens, openScreen,
     text: () => container.textContent,
     update: async rows => act(async () => populate(rows)),
+    async enter(label, text) {
+      const input = control(label)
+      assert.ok(input, `Missing field: ${label}`)
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+      await act(async () => {
+        setValue.call(input, text)
+        input.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    },
     async press(label) {
       const button = control(label)
       assert.ok(button, `Missing control: ${label}`)

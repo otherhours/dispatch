@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginOpenScreenInput } from "@getpaseo/plugin/client";
 import { rateAgentCommand, recordDraft } from "../client/form-route";
+import { usageFormModelsRpc } from "../shared/usage";
 import { createFormStore } from "../server/form-store";
 import {
   exportEvidence, formChangeRpc, formGetRpc, formSchema, MAX_RATINGS, modelProvider,
@@ -63,6 +64,9 @@ function checkContracts() {
   assert.ok(!formChangeRpc.input.safeParse({ ...record, path: "elsewhere" }).success);
   assert.ok(!formChangeRpc.input.safeParse({ action: "clear" }).success);
   assert.ok(!formGetRpc.input.safeParse({ sessionId: "private" }).success);
+  const model = { agent: "codex", model: "demo", totalTokens: 100, costUsd: 0, costSource: "unpriced" };
+  const preview = usageFormModelsRpc.output.parse({ scanning: false, models: [{ ...model, session: "private", project: "private" }] });
+  assert.deepEqual(preview.models, [model]);
   const one = rating();
   assert.ok(!formSchema.safeParse({ revision: randomUUID(), ratings: [one, one] }).success);
 }
@@ -148,6 +152,9 @@ async function checkStorage() {
       await symlink(target, path);
       await assert.rejects(store.change(add), { message: "Unable to read task ratings" });
       await unlink(path);
+      const link = join(root, "other-directory");
+      await symlink(dir, link, "dir");
+      await assert.rejects(createFormStore(link).change(add), { message: "Unable to read task ratings" });
     }
     assert.equal((await store.change(add)).saved, true, "a read failure must not wedge the queue");
   } finally {

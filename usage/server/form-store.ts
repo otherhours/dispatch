@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { changeSchema, formSchema, MAX_RATINGS, WINDOW_MS, type Change, type FormState } from "../shared/form";
 
@@ -17,6 +17,7 @@ export function createFormStore(dir: string, clock = Date.now) {
 
   async function read(): Promise<FormState> {
     try {
+      if (!(await lstat(dir)).isDirectory() || !(await lstat(path)).isFile()) throw new Error();
       const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const stat = await file.stat();
@@ -36,6 +37,7 @@ export function createFormStore(dir: string, clock = Date.now) {
     const temp = path + "." + randomUUID() + ".tmp";
     try {
       await mkdir(dir, { recursive: true, mode: 0o700 });
+      if (!(await lstat(dir)).isDirectory()) throw new Error();
       await writeFile(temp, JSON.stringify(state), { flag: "wx", mode: 0o600 });
       await rename(temp, path);
     } catch {
