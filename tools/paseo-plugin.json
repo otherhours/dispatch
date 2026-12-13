@@ -1,0 +1,7 @@
+{
+  "id": "otherhours-tools",
+  "name": "Otherhours · Composer tools",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  }
+}

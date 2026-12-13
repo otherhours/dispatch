@@ -1,0 +1,21 @@
+{
+  "name": "otherhours-tools",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "directory": "tools"
+  },
+  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/tools",
+  "bugs": {
+    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+  }
+}

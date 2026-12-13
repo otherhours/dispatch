@@ -1,0 +1,17 @@
+import { defineSettings } from "@getpaseo/plugin";
+import { z } from "zod";
+import { globalContextValue } from "./global-context";
+
+export const approvalSettings = defineSettings({
+  id: "approvals",
+  scope: "host",
+  version: 1,
+  schema: z.object({
+    approveSkillChanges: z.boolean().default(false),
+    approveTaskChanges: z.boolean().default(true),
+    approveMcpChanges: z.boolean().default(true),
+    autoExtractMemories: z.boolean().default(false),
+    memorySameProviderOnly: z.boolean().default(true),
+    globalContext: globalContextValue.optional(),
+  }),
+});

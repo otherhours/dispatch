@@ -1,0 +1,24 @@
+{
+  "id": "personal-assistants",
+  "requirements": {
+    "paseo": ">=0.17.5"
+  },
+  "name": "Paseo Bots",
+  "description": "Personal assistants with local memory, private Skills, schedules and optional background extraction. Automatic memory extraction starts off.",
+  "translations": {
+    "ko": {
+      "name": "Paseo Bots",
+      "description": "메모리, 전용 스킬, MCP, 스케줄, 이메일 및 이벤트 작업을 지원하는 개인 봇입니다."
+    }
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ]
+}

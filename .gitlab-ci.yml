@@ -1,0 +1,135 @@
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_PROJECT_ID'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+default:
+  image: node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
+  tags: [saas-linux-small-amd64]
+  interruptible: true
+
+secret_detection:
+  image: registry.gitlab.com/security-products/secrets@sha256:ca44e855f3dcfd774d85b7fde8974e7dae60d051167a94f54cc5e9d51762d394
+  artifacts:
+    paths: [gl-secret-detection-report.json]
+    access: maintainer
+    expire_in: 7 days
+  allow_failure: false
+  rules:
+    - when: on_success
+
+review-secrets:
+  needs: [secret_detection]
+  rules:
+    - when: on_success
+  script:
+    - |
+      node <<'JS'
+      const {scan, vulnerabilities} = require('./gl-secret-detection-report.json')
+      if (scan?.status !== 'success' || !Array.isArray(vulnerabilities) || vulnerabilities.length) {
+        throw new Error('Secret detection requires maintainer review')
+      }
+      JS
+
+.npm:
+  timeout: 20m
+  before_script:
+    - cd "$CI_JOB_NAME"
+    - npm ci --ignore-scripts --no-audit --no-fund
+    - npm audit --omit=dev --audit-level=low --ignore-scripts
+    - npm audit --audit-level=high --ignore-scripts
+
+theme:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "theme/**/*"]
+  script: [npm test]
+
+tools:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "tools/**/*"]
+  script: [npm test]
+
+orchestrator:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "orchestrator/**/*"]
+  script:
+    - cd orchestrator
+    - node --experimental-strip-types --test router.test.mjs
+
+bots:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "bots/**/*"]
+  script:
+    - npm run typecheck
+    - apt-get update -qq && apt-get install -y --no-install-recommends zip
+    - npm test
+
+usage:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "usage/**/*"]
+  script:
+    - npm run build:collector
+    - git diff --exit-code -- server/remote/collector.bundle.js server/remote/collector.script.ts
+    - npm run check
+    - node --import tsx scripts/otherhours.test.ts
+
+polish:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*"]
+  script:
+    - npm run typecheck
+    - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
+    - export PASEO_HOME="$(mktemp -d)"
+    - |
+      node --input-type=module -e "const shell = await import('./server/headless-shell.ts'); await shell.installHeadlessShell(); if (!shell.headlessShell()) process.exit(1)"
+    - npm test
+
+office:
+  extends: .npm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "office/**/*"]
+  script:
+    - npm run check:world
+    - npm run check:genui
+    - npm run typecheck
+    - chown -R node:node "$PWD"
+    - runuser -u node -- npm test -- --testTimeout=30000 --maxWorkers=2
+    - runuser -u node -- npm run test:scripts
+
+install-check:
+  timeout: 15m
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: [".gitlab-ci.yml", ".ci/**/*", "*/paseo-plugin.json"]
+  script:
+    - |
+      set -eu
+      target="$(mktemp -d)"
+      cp .ci/install-check.py "$target/"
+      cd "$target"
+      mkdir runtime
+      chown -R node:node "$target"
+      isolated() {
+        runuser -u node -- env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$target" "$@"
+      }
+      isolated npm install --prefix runtime --no-fund --no-audit --ignore-scripts @getpaseo/cli@0.20.3
+      isolated python3 -u install-check.py "$CI_PROJECT_URL.git" "${CI_COMMIT_TAG:-$CI_COMMIT_SHA}"
