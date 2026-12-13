@@ -39,7 +39,7 @@ export function checkLock(folder, lock) {
 
 function plugins() {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0')
-  const folders = [...packages, 'orchestrator']
+  const folders = [...packages, 'dispatch', 'orchestrator']
   assert.deepEqual(files.filter(f => /^[^/]+\/paseo-plugin\.json$/.test(f)),
     folders.map(f => f + '/paseo-plugin.json').sort(), 'Review the list of published plugins')
   assert.deepEqual(files.filter(f => /(^|\/)(package(-lock)?|npm-shrinkwrap)\.json$/.test(f)),

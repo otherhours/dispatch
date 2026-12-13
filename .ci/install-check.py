@@ -13,6 +13,7 @@ work = Path.cwd()
 cli = work / 'runtime/node_modules/.bin/paseo'
 remote, ref = sys.argv[1:]
 plugins = {
+    'dispatch': 'otherhours-dispatch',
     'theme': 'otherhours-theme',
     'tools': 'otherhours-tools',
     'orchestrator': 'otherhours-router',

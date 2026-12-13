@@ -1,0 +1,6 @@
+{
+  "id": "otherhours-dispatch",
+  "name": "Otherhours · Dispatch",
+  "description": "A live agent queue, an on-demand GitLab briefing and handoffs you review before sending.",
+  "requirements": { "paseo": ">=0.20.3" }
+}

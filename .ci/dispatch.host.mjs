@@ -1,0 +1,130 @@
+// Exercise the actual client bundle with Office's pinned test stack. Nothing is
+// installed into the Dispatch folder and no real daemon or credentials are used.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
+
+const load = createRequire(new URL('../office/package.json', import.meta.url))
+const { JSDOM } = load('jsdom')
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true })
+// jsdom has no layout engine. Exercise both widths through Paseo's compact flag.
+window.ResizeObserver ??= class { observe() {} unobserve() {} }
+Object.assign(globalThis, {
+  window, document: window.document, HTMLElement: window.HTMLElement, Node: window.Node, ShadowRoot: window.ShadowRoot,
+  requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame,
+  IS_REACT_ACT_ENVIRONMENT: true,
+})
+
+const { act, createElement: h } = load('react')
+export { act }
+const { createRoot } = load('react-dom/client')
+const { PluginClientStateProvider, PluginRpcProvider, createEntityRefs } = load('@getpaseo/plugin/client/host')
+const native = load('react-native-web')
+const code = load('esbuild').buildSync({
+  entryPoints: [fileURLToPath(new URL('../dispatch/index.client.tsx', import.meta.url))],
+  bundle: true, write: false, packages: 'external', format: 'cjs', jsx: 'automatic',
+}).outputFiles[0].text
+
+const colors = {
+  surface0: '#0D1916', surface1: '#14251F', surface2: '#1D312A', border: '#3A5449',
+  foreground: '#F5F3E9', foregroundMuted: '#B5C9BE', accent: '#F0CB78', accentForeground: '#0D1916',
+  statusSuccess: '#79D6A9', statusWarning: '#F0CB78', statusDanger: '#FF978C',
+}
+
+export async function mountDispatch({ agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
+  const copied = [], urls = [], opened = [], calls = [], toasts = [], screens = []
+  const openScreen = ({ screenId }) => screens.push(screenId)
+  const toast = { show: message => toasts.push(message), error: message => toasts.push(message) }
+  const modules = {
+    react: load('react'), 'react/jsx-runtime': load('react/jsx-runtime'), 'react-native': native,
+    zod: load('zod'), '@getpaseo/plugin': load('@getpaseo/plugin'),
+    '@getpaseo/plugin/client': {
+      ...load('@getpaseo/plugin/client'),
+      async openExternalUrl(url) { urls.push(url) },
+    },
+    '@getpaseo/plugin/client/ui': {
+      useToast: () => toast,
+      SidebarRow: ({ label, onPress, trailing }) => h('button', { 'aria-label': label, onClick: onPress }, trailing),
+      Icon: ({ name, color, size }) => h('span', { 'data-icon': name, style: { color, width: size, height: size } }),
+      async copyText(text) { copied.push(text) },
+    },
+  }
+  const module = {}
+  runInNewContext(code, {
+    module, URL, setTimeout, clearTimeout, setInterval, clearInterval,
+    require(name) { assert.ok(Object.hasOwn(modules, name), name); return modules[name] },
+  })
+  const registry = {}
+  const register = key => contribution => {
+    registry[key] = contribution
+    return () => { delete registry[key] }
+  }
+  const dispose = module.exports.default({
+    addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
+  })
+
+  const refs = createEntityRefs()
+  const listeners = new Set()
+  let snapshot
+  function populate(rows) {
+    const workspaces = [], agents = []
+    for (const { id, hostId = 'desk', project, branch = 'main', diffStat = null, ...fields } of rows) {
+      const workspace = refs.workspace(hostId, 'ws-' + id)
+      workspaces.push({
+        ref: workspace, id: workspace.id, hostId, projectDisplayName: project, branch, diffStat,
+        title: 'PRIVATE_WORKSPACE', directory: '/PRIVATE_PATH', projectRootPath: '/PRIVATE_PATH',
+      })
+      agents.push({
+        id, hostId, ref: refs.agent(hostId, id), workspace, workspaceId: workspace.id,
+        title: 'PRIVATE_PROMPT', cwd: '/PRIVATE_PATH', provider: 'codex', model: 'model-alpha',
+        status: 'running', background: false, backgroundWork: { count: 0 },
+        requiresAttention: Boolean(fields.attentionReason), attentionReason: null,
+        lastActivityAt: new Date().toISOString(), ...fields,
+      })
+    }
+    snapshot = { workspaces, agents, projects: [], terminals: [] }
+    for (const update of listeners) update()
+  }
+  populate(agents)
+  const source = {
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    getSnapshot: () => snapshot,
+    getWorkspace: ref => snapshot.workspaces.find(item => item.ref === ref) ?? null,
+    getAgent: ref => snapshot.agents.find(item => item.ref === ref) ?? null,
+  }
+  const invoke = async (name, input) => {
+    calls.push({ name, input: structuredClone(input) })
+    return reply(calls.length)
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const render = async hostId => act(async () => {
+    const props = { theme, layout: { platform: 'web', compact }, host: { id: hostId, label: hostId } }
+    const screen = h(registry.screen.Component, {
+      ...props, params: {}, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
+    })
+    const header = sidebar && h(registry.sidebar.Component, { ...props, openScreen, currentScreen: null })
+    root.render(h(PluginClientStateProvider, { source }, h(PluginRpcProvider, { invoke }, header, screen)))
+  })
+  const control = label => [...container.querySelectorAll('[aria-label]')].find(node => node.getAttribute('aria-label') === label)
+  await render('desk')
+  return {
+    registry, container, copied, urls, opened, calls, toasts, render, control, screens, openScreen,
+    text: () => container.textContent,
+    update: async rows => act(async () => populate(rows)),
+    async press(label) {
+      const button = control(label)
+      assert.ok(button, `Missing control: ${label}`)
+      await act(async () => button.click())
+    },
+    async close() {
+      await act(async () => root.unmount())
+      container.remove()
+      dispose?.()
+      assert.deepEqual(registry, {})
+      assert.equal(listeners.size, 0)
+    },
+  }
+}
