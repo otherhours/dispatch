@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
-import { checkBuild, checkInventory, checkLock, checkReport } from './security.mjs'
+import { checkBuild, checkInventory, checkLock, checkReport, fingerprint } from './security.mjs'
 
 test('only the two reviewed production installs can execute at plugin install time', () => {
   checkBuild('theme', {})
@@ -56,4 +60,51 @@ test('require an npm inventory for each package', () => {
   checkInventory('demo', sbom)
   assert.throws(() => checkInventory('demo', { ...sbom, components: [] }))
   assert.throws(() => checkInventory('demo', { ...sbom, bomFormat: 'unknown' }))
+})
+
+test('matching an existing finding cannot hide a change in severity, version or plugin', () => {
+  const type = 'dependency_scanning'
+  const scan = report(type, 'High')
+  const item = scan.vulnerabilities[0]
+  item.location = { file: 'a/package-lock.json', dependency: { package: { name: 'demo' }, version: '1' } }
+  const existing = [fingerprint(type, item)]
+  checkReport(type, scan, existing)
+  item.location.dependency.version = '2'
+  assert.throws(() => checkReport(type, scan, existing), /Review the restricted/)
+  item.location.dependency.version = '1'
+  item.location.file = 'b/package-lock.json'
+  assert.throws(() => checkReport(type, scan, existing), /Review the restricted/)
+  item.severity = 'Critical'
+  assert.throws(() => checkReport(type, scan, [fingerprint(type, item)]), /Review the restricted/)
+  assert.throws(() => checkReport(type, report(type), existing), /Remove resolved/)
+})
+
+test('the full gate requires every inventory and ignores the baseline on tags', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'paseo-gate-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const write = (file, data) => writeFileSync(join(cwd, file), JSON.stringify(data))
+  const run = (tag = '') => spawnSync(process.execPath, [join(import.meta.dirname, 'security.mjs'), 'reports'], {
+    cwd, encoding: 'utf8', env: { CI_PROJECT_PATH: 'otherhours/paseo-plugins', CI_COMMIT_TAG: tag },
+  })
+  mkdirSync(join(cwd, '.ci'))
+  const type = 'dependency_scanning'
+  const scan = report(type, 'High')
+  write('.ci/security-baseline.json', { [type]: [fingerprint(type, scan.vulnerabilities[0])] })
+  write('gl-secret-detection-report.json', report('secret_detection'))
+  write('gl-sast-report.json', report('sast'))
+  write('gl-dependency-scanning-report.json', scan)
+  assert.match(run().stderr, /Missing or unreadable JSON in sca-artifacts/)
+  for (const folder of ['bots', 'office', 'polish', 'theme', 'tools', 'usage']) {
+    const path = join('sca-artifacts', folder)
+    mkdirSync(join(cwd, path), { recursive: true })
+    write(join(path, 'gl-sbom-npm-npm.cdx.json'), {
+      bomFormat: 'CycloneDX', components: [{ purl: 'pkg:npm/example@1' }],
+    })
+  }
+  assert.equal(run().status, 0)
+  assert.match(run('v1').stderr, /Review the restricted dependency_scanning report/)
+  write('gl-dependency-scanning-report.json', report(type))
+  assert.equal(run('v1').status, 0)
+  write('gl-secret-detection-report.json', report('secret_detection', 'Low'))
+  assert.match(run('v1').stderr, /Review the restricted secret_detection report/)
 })

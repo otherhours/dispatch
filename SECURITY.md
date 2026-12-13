@@ -8,12 +8,16 @@ Treat plugins as trusted programs. Inspect build steps, installed dependencies, 
 
 ## Pipeline checks
 
-Merge requests in this project, default branch pipelines and release tags scan the whole repository, even when only one plugin changed. Scheduled default branch pipelines and tags also scan the Git history for secrets.
+Merge requests in this project, default branch pipelines and release tags check every plugin manifest and lockfile, even when only one plugin changed. Scheduled default branch pipelines and tags also scan the Git history for secrets.
 
-- GitLab Advanced SAST checks source code. Forks without Advanced SAST use GitLab's Semgrep analyzer.
+- GitLab Advanced SAST checks changed code and its dependents in merge requests and performs a full scan on the default branch and release tags. Forks without Advanced SAST use GitLab's Semgrep analyzer.
 - GitLab dependency scanning checks all six npm lockfiles, including development dependencies. Each package must produce a CycloneDX inventory. Orchestrator has no npm dependencies. Forks without GitLab dependency scanning still run the npm checks.
-- The pipeline blocks failed or incomplete scans, every secret detection finding and High, Critical or Unknown severity code and dependency findings. Inspect the restricted reports in the scanner jobs. Artifacts are limited to maintainers with a seven-day expiration.
+- The pipeline blocks failed or incomplete scans, every secret finding, new High findings and all Critical or Unknown findings. Tags block **all** High findings, including existing ones. Maintainers can inspect the restricted reports in the scanner jobs. Artifacts have a seven-day expiration.
 - Before plugin tests, the policy checks published manifests, npm configuration, registry URLs and SHA-512 integrity fields. Only Bots and Chat Polish have approved install commands. Both disable lifecycle scripts.
 - Each npm test job verifies package signatures and available provenance attestations. The npm audits block runtime advisories at Low and above and development advisories at High and above.
+
+### Existing findings
+
+[The baseline](.ci/security-baseline.json) records fingerprints of existing High findings from the first scan of the published plugin trees. It contains no raw reports. GitLab still reports these findings. Each fingerprint includes the scanner finding ID, severity, file and location or package version. Fixes must remove the corresponding fingerprints in the same merge request. The gate lists stale fingerprints to remove. Do not regenerate the baseline to pass a failing pipeline.
 
 Run `node --test .ci/security.test.mjs` and `node .ci/security.mjs plugins` from the repository root to check the policy locally. Review changes to install commands, package inventory and pinned analyzer images alongside the policy. Use the confidential reporting process above for sensitive results.

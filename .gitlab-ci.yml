@@ -45,6 +45,8 @@ secret_detection:
     - when: on_success
 
 gitlab-advanced-sast:
+  # The full cross-file scan runs with only one worker on the small runner.
+  tags: [saas-linux-medium-amd64]
   needs: []
   image: registry.gitlab.com/security-products/gitlab-advanced-sast@sha256:0b639a00ce2640b305e6d662008cdafde15bbefc88290c8cb553e69b074834d1
   allow_failure: false
@@ -53,6 +55,9 @@ gitlab-advanced-sast:
     access: maintainer
     expire_in: 7 days
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $GITLAB_FEATURES =~ /\bsast_advanced\b/'
+      variables:
+        ADVANCED_SAST_PARTIAL_SCAN: "differential"
     - if: &advanced-sast '$GITLAB_FEATURES =~ /\bsast_advanced\b/'
 
 # Run one source analyzer per pipeline, including on forks without Advanced SAST.

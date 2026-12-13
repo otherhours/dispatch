@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const packages = ['bots', 'office', 'polish', 'theme', 'tools', 'usage']
 const installs = new Map([
@@ -54,7 +55,16 @@ function plugins() {
   }
 }
 
-export function checkReport(type, report) {
+// Keep advisory details out of the public repository. A different version,
+// plugin, location, severity or scanner finding must be reviewed independently.
+export function fingerprint(type, item) {
+  const location = item.location
+  const key = [type, item.id, item.severity, location?.file, location?.start_line,
+    location?.dependency?.package?.name, location?.dependency?.version]
+  return createHash('sha256').update(JSON.stringify(key)).digest('hex')
+}
+
+export function checkReport(type, report, known = []) {
   assert(report.scan?.type === type && report.scan.status === 'success' &&
     Array.isArray(report.vulnerabilities), `Invalid or incomplete ${type} scan`)
   const findings = report.vulnerabilities
@@ -63,10 +73,20 @@ export function checkReport(type, report) {
       ['Info', 'Low', 'Medium', 'High', 'Critical', 'Unknown'].includes(item.severity),
     `Invalid ${type} finding`)
   }
-  const blocked = findings.filter(item => type === 'secret_detection' ||
-    ['High', 'Critical', 'Unknown'].includes(item.severity))
-  console.log(`${type} returned ${findings.length} findings, ${blocked.length} blocking`)
-  assert(!blocked.length, `Review the restricted ${type} report`)
+  const remaining = new Set(known)
+  let existing = 0
+  let blocking = 0
+  for (const item of findings) {
+    if (type === 'secret_detection' || ['Critical', 'Unknown'].includes(item.severity)) {
+      blocking++
+    } else if (item.severity === 'High') {
+      if (remaining.delete(fingerprint(type, item))) existing++
+      else blocking++
+    }
+  }
+  console.log(`${type} returned ${findings.length} findings, ${existing} known High, ${blocking} blocking`)
+  assert(!blocking, `Review the restricted ${type} report`)
+  if (remaining.size) throw new Error('Remove resolved findings from the baseline\n' + [...remaining].join('\n'))
 }
 
 export function checkInventory(folder, sbom) {
@@ -76,15 +96,14 @@ export function checkInventory(folder, sbom) {
 
 function reports() {
   checkReport('secret_detection', json('gl-secret-detection-report.json'))
-  checkReport('sast', json('gl-sast-report.json'))
+  const known = process.env.CI_COMMIT_TAG ? {} : json('.ci/security-baseline.json')
+  checkReport('sast', json('gl-sast-report.json'), known.sast)
   if (process.env.FORK_WITHOUT_DS === 'true' && process.env.CI_PROJECT_PATH !== 'otherhours/paseo-plugins') return
-  checkReport('dependency_scanning', json('gl-dependency-scanning-report.json'))
   for (const folder of packages) {
-    const file = readdirSync(folder).find(name => /^gl-sbom-.*\.cdx\.json$/.test(name))
-    assert(file, `No dependency inventory for ${folder}`)
-    checkInventory(folder, json(folder + '/' + file))
+    checkInventory(folder, json(`sca-artifacts/${folder}/gl-sbom-npm-npm.cdx.json`))
   }
   console.log('Verified npm inventories for ' + packages.join(', '))
+  checkReport('dependency_scanning', json('gl-dependency-scanning-report.json'), known.dependency_scanning)
 }
 
 if (import.meta.main) {
