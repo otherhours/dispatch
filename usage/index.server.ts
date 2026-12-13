@@ -1,9 +1,22 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { createFormStore } from "./server/form-store";
+import { pluginDataDir } from "./server/scan/state";
+import { formGetRpc, formChangeRpc, modelId, modelProvider } from "./shared/form";
 import { createUsageService } from "./server/service";
-import { usageAgentRpc, usageAgentsGetRpc, usageAgentsSetRpc, usageHostsListRpc, usageHostsSetRpc, usageHostsTestRpc, usagePrefsGetRpc, usagePrefsSetRpc, usageRefreshRpc, usageReportRpc } from "./shared/usage";
+import { usageAgentRpc, usageAgentsGetRpc, usageAgentsSetRpc, usageFormModelsRpc, usageHostsListRpc, usageHostsSetRpc, usageHostsTestRpc, usagePrefsGetRpc, usagePrefsSetRpc, usageRefreshRpc, usageReportRpc } from "./shared/usage";
 
 export default function contribute(server: PluginServerContext) {
   const service = createUsageService();
+  const form = createFormStore(pluginDataDir());
+  server.handle(formGetRpc, () => form.get());
+  server.handle(formChangeRpc, (input) => form.change(input));
+  server.handle(usageFormModelsRpc, async () => {
+    const report = await service.report("30d", "local");
+    const models = report.models
+      .filter(item => modelProvider(item.agent) && modelId.safeParse(item.model).success)
+      .map(({ agent, model, totalTokens, costUsd, costSource }) => ({ agent, model, totalTokens, costUsd, costSource }));
+    return { models, scanning: report.scanning };
+  });
   server.handle(usageReportRpc, (input) => service.report(input.range, input.origin, input.from || input.to ? { from: input.from, to: input.to } : undefined, input.granularity));
   server.handle(usageRefreshRpc, () => service.refresh());
   server.handle(usageAgentRpc, (input) => service.agentReport(input.agent, input.range, input.origin, input.from || input.to ? { from: input.from, to: input.to } : undefined, input.granularity));

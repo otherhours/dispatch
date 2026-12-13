@@ -20,7 +20,8 @@
     "check:codebuddy": "tsx scripts/check-codebuddy.ts",
     "check:archive": "tsx scripts/check-archive.ts",
     "check:pricing": "tsx scripts/check-pricing.ts",
-    "check": "npm run typecheck && npm run check:dashboard && npm run check:report && npm run check:prefs && npm run check:opencode && npm run check:agy && npm run check:codebuddy && npm run check:archive && npm run check:pricing"
+    "check:form": "tsx scripts/check-form.ts",
+    "check": "npm run typecheck && npm run check:dashboard && npm run check:report && npm run check:prefs && npm run check:opencode && npm run check:agy && npm run check:codebuddy && npm run check:archive && npm run check:pricing && npm run check:form"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.13.0-beta.1",

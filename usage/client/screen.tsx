@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import type { UsageGranularity, UsageRangeKey } from "../shared/usage";
+import { FormScreen } from "./form";
 import { ConfigScreen } from "./config";
 import { Dashboard } from "./dashboard";
 import { fromAgentReport, fromReport } from "./dashboard-data";
@@ -54,6 +55,7 @@ function openCommunityLink(url: string) {
 export function UsageScreen(props: PluginScreenProps) {
   const { theme, layout } = props;
   const [range, setRange] = useState<UsageRangeKey | null>(null);
+  const [showForm, setShowForm] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [device, setDevice] = useState<string>("aggregate");
   const [tab, setTab] = useState<string>("overview");
@@ -88,7 +90,7 @@ export function UsageScreen(props: PluginScreenProps) {
     setShowCustomPicker(false);
   }
   const refreshUsage = useRefreshUsage();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   async function dismissCommunityBanner() {
     const current = prefsQuery.data;
@@ -237,6 +239,10 @@ export function UsageScreen(props: PluginScreenProps) {
               }
             : null;
 
+  if (showForm) {
+    return <FormScreen {...props} onBack={() => setShowForm(false)} />;
+  }
+
   if (showSettings) {
     return <ConfigScreen {...props} onBack={() => setShowSettings(false)} />;
   }
@@ -287,6 +293,9 @@ export function UsageScreen(props: PluginScreenProps) {
               ) : null}
             </View>
             <View style={styles.buttonRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel={locale === "en" ? "Model form" : "模型表现"} style={styles.refreshButton} onPress={() => setShowForm(true)}>
+                <Text style={styles.refreshText}>{locale === "en" ? "Form" : "模型表现"}</Text>
+              </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t("app.a11yOpenConfig")} style={styles.refreshButton} onPress={() => setShowSettings(true)}>
                 <Text style={styles.refreshText}>{t("app.config")}</Text>
               </Pressable>

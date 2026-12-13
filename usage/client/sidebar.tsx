@@ -14,7 +14,7 @@ export function UsageSidebarItem({ currentScreen, openScreen, theme }: PluginSid
     <SidebarRow
       icon={{ svg: AGENT_USAGE_ICON }}
       label="Agent Usage"
-      active={currentScreen?.screenId === "usage"}
+      active={currentScreen?.screenId === "usage" || currentScreen?.screenId === "form"}
       trailing={trailing ? <Text style={{ fontSize: 11, color: theme.colors.foregroundMuted }}>{trailing}</Text> : undefined}
       onPress={() => openScreen({ screenId: "usage" })}
     />

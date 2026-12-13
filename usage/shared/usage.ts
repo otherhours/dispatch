@@ -305,6 +305,16 @@ export const usageReportOutput = z.object({
   pairs: pairMatricesSchema,
 });
 
+// Model form needs only these totals, even on hosts where reports contain session details.
+export const usageFormModelsRpc = defineRpc({
+  name: "usage.form.models",
+  input: z.strictObject({}),
+  output: z.strictObject({
+    scanning: z.boolean(),
+    models: z.array(modelItemSchema.pick({ agent: true, model: true, totalTokens: true, costUsd: true, costSource: true })),
+  }),
+});
+
 export const usageReportRpc = defineRpc({
   name: "usage.report",
   input: z.object({
