@@ -8,9 +8,9 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "typeRoots": ["../office/node_modules/@types"],
+    "typeRoots": ["../client-tests/node_modules/@types"],
     "types": ["node", "react"],
-    "baseUrl": "../office/node_modules",
+    "baseUrl": "../client-tests/node_modules",
     "paths": {
       "@getpaseo/plugin": ["@getpaseo/plugin/dist/index.d.ts"],
       "@getpaseo/plugin/*": ["@getpaseo/plugin/dist/*/index.d.ts", "@getpaseo/plugin/dist/*.d.ts"],

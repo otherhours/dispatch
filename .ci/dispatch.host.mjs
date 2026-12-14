@@ -1,11 +1,11 @@
-// Exercise the actual client bundle with Office's pinned test stack. Nothing is
+// Exercise the actual client bundle with the shared test dependencies. Nothing is
 // installed into the Dispatch folder and no real daemon or credentials are used.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
-const load = createRequire(new URL('../office/package.json', import.meta.url))
+const load = createRequire(new URL('../client-tests/package.json', import.meta.url))
 const { JSDOM } = load('jsdom')
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true })
 // jsdom has no layout engine. Exercise both widths through Paseo's compact flag.

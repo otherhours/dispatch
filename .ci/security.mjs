@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const packages = ['bots', 'office', 'polish', 'theme', 'tools', 'usage']
+const npmPlugins = ['bots', 'polish', 'theme', 'tools', 'usage']
+const packages = [...npmPlugins, 'client-tests'].sort()
 const installs = new Map([
   ['bots', [['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund']]],
   ['polish', [['npm', 'ci', '--omit=dev', '--ignore-scripts']]],
@@ -39,15 +40,13 @@ export function checkLock(folder, lock) {
 
 function plugins() {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0')
-  const folders = [...packages, 'dispatch', 'orchestrator']
+  const folders = [...npmPlugins, 'dispatch', 'orchestrator']
   assert.deepEqual(files.filter(f => /^[^/]+\/paseo-plugin\.json$/.test(f)),
     folders.map(f => f + '/paseo-plugin.json').sort(), 'Review the list of published plugins')
   assert.deepEqual(files.filter(f => /(^|\/)(package(-lock)?|npm-shrinkwrap)\.json$/.test(f)),
     packages.flatMap(f => [f + '/package-lock.json', f + '/package.json']), 'Review package inventory')
   assert(!files.some(f => /(^|\/)gl-(.*-report|sbom-.*\.cdx)\.json$/.test(f)), 'Never commit scanner artifacts')
-  assert.deepEqual(files.filter(f => /(^|\/)\.npmrc$/.test(f)), ['office/.npmrc'])
-  const settings = readFileSync('office/.npmrc', 'utf8').split(/\r?\n/).filter(s => s && !s.startsWith(';'))
-  assert(settings.join('\n') === 'fund=false\naudit=false\nlegacy-peer-deps=true', 'Review npm settings')
+  assert.deepEqual(files.filter(f => /(^|\/)\.npmrc$/.test(f)), [], 'Review npm settings')
   for (const folder of folders) checkBuild(folder, json(folder + '/paseo-plugin.json'))
   for (const folder of packages) {
     const count = checkLock(folder, json(folder + '/package-lock.json'))

@@ -1,6 +1,6 @@
 # Paseo plugins
 
-Eight independent plugins for [Paseo](https://paseo.sh), maintained by Otherhours. Install just the ones you want. Each directory contains a plugin manifest, instructions and licensing details.
+Seven independent plugins for [Paseo](https://paseo.sh), maintained by Otherhours. Install just the ones you want. Each directory contains a plugin manifest, instructions and licensing details.
 
 | Plugin | Choose it for | What to know |
 | --- | --- | --- |
@@ -11,17 +11,16 @@ Eight independent plugins for [Paseo](https://paseo.sh), maintained by Otherhour
 | [Agent Usage](usage/) | Session totals, budgets and manual outcome tracking | Reads local agent logs. Remote collection requires SSH configuration. |
 | [Bots](bots/) | Personal assistants, memory and scheduled tasks | Automatic memory extraction starts off. Review the provider settings before enabling it. |
 | [Chat Polish](polish/) | Chat layouts, typography and HTML tools | Optional browser and icon downloads. |
-| [Office 3D](office/) | Following agents on the Matchday team sheet and in a shared 3D workspace | Reads session activity. Streamer mode starts on. |
 
 ## Try the new workflow
 
-The latest changes are in development. The seven plugins at `v2026.12.13` predate Dispatch, Matchday, Form, outcome routing and Team drafts. Review the source and use the same full commit SHA for each plugin when testing these features on an isolated host.
+The latest changes are in development. The `v2026.12.13` tag predates Dispatch, Form, outcome routing and Team drafts. It contains the retired Office plugin in place of Dispatch. Review the source and use the same full commit SHA for each plugin when testing these features on an isolated host.
 
 For a single task, select **Model for task** in a new Codex draft. Choose the task and model you want. Your prompt stays in the composer. For a larger change, try this workflow.
 
 1. In **Dispatch**, choose **Copy handoff** for one merge request. Paste it into the composer. For a CI failure you can add **Team drafts → Triage CI**. Review the text before sending.
 2. To plan a follow-up change, choose **Orchestrator · Plan a team** in Command Center. Copy the routing request and paste it next to your task in a [marked Orchestrator chat](orchestrator/#preview-in-a-chat). You can also start in the composer with **Team drafts → Route task**.
-3. Review the proposed stage and approve the workers you want the lead to start. Open **Matchday** in Office to follow the team or jump into a waiting session.
+3. Review the proposed stage and approve the workers you want the lead to start. Open **Dispatch** to follow the team and use **Open agent** to jump into a waiting session.
 4. Choose **Rate this agent** in Command Center or record a result in **Agent Usage → Form**. You can copy the recent totals into a future routing preview. Each transfer is explicit.
 
 ## Install a plugin
@@ -63,6 +62,6 @@ The [standalone archive](https://gitlab.com/otherhours/paseo-plugins-archive) re
 
 Clone the repository once and run the checks in the relevant plugin directory. Dependencies are locked separately so each folder works on its own. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
-The collection is [MIT licensed](LICENSE). Each folder retains its license. The four adaptations record their source revisions in [Bots](bots/UPSTREAM.json), [Usage](usage/UPSTREAM.json), [Chat Polish](polish/UPSTREAM.json) and [Office](office/UPSTREAM.json). Third-party terms still apply. See the [UI component license](bots/client/rnr/LICENSE), [icon license](polish/client/pierre-icons.LICENSE), [Office notices](office/LICENSE), [Office provenance](office/vendor/SOURCES.md) and [Paseo SSH notice](office/server/ssh/LICENSE.paseo).
+The collection is [MIT licensed](LICENSE). Each folder retains its license. The three adaptations record their source revisions in [Bots](bots/UPSTREAM.json), [Usage](usage/UPSTREAM.json) and [Chat Polish](polish/UPSTREAM.json). Third-party terms still apply. See the [UI component license](bots/client/rnr/LICENSE) and [icon license](polish/client/pierre-icons.LICENSE).
 
 Otherhours maintains this collection independently of Paseo.

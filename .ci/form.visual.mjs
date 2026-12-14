@@ -1,4 +1,4 @@
-// Usage's real Form and query hooks, Office's React Native Web renderer, synthetic RPCs only.
+// Usage's real Form and query hooks, the shared React Native Web renderer, synthetic RPCs only.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { checkPreviews, previewFrame } from './preview-browser.mjs'
 
-const load = createRequire(new URL('../office/package.json', import.meta.url))
+const load = createRequire(new URL('../client-tests/package.json', import.meta.url))
 const { JSDOM } = load('jsdom')
 const { window } = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true })
 window.ResizeObserver ??= class { observe() {} unobserve() {} }

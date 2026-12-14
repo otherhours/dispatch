@@ -95,7 +95,7 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   write('gl-sast-report.json', report('sast'))
   write('gl-dependency-scanning-report.json', scan)
   assert.match(run().stderr, /Missing or unreadable JSON in sca-artifacts/)
-  for (const folder of ['bots', 'office', 'polish', 'theme', 'tools', 'usage']) {
+  for (const folder of ['bots', 'client-tests', 'polish', 'theme', 'tools', 'usage']) {
     const path = join('sca-artifacts', folder)
     mkdirSync(join(cwd, path), { recursive: true })
     write(join(path, 'gl-sbom-npm-npm.cdx.json'), {

@@ -154,7 +154,7 @@ test('phone layout keeps GitLab nearby when many agents are active', async t => 
 })
 
 test('the actual server entry registers one RPC and returns an idempotent cleanup for Paseo', async () => {
-  const load = createRequire(new URL('../office/package.json', import.meta.url))
+  const load = createRequire(new URL('../client-tests/package.json', import.meta.url))
   const code = load('esbuild').buildSync({
     entryPoints: [fileURLToPath(new URL('../dispatch/index.server.ts', import.meta.url))],
     platform: 'node', bundle: true, write: false, packages: 'external', format: 'cjs',

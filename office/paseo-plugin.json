@@ -1,8 +1,0 @@
-{
-  "id": "office",
-  "name": "Office 3D",
-  "description": "A community port of my-office: your agents at their desks, in 3D.",
-  "requirements": {
-    "paseo": ">=0.16.0"
-  }
-}

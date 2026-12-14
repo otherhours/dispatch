@@ -18,7 +18,6 @@ plugins = {
     'tools': 'otherhours-tools',
     'orchestrator': 'otherhours-router',
     'usage': 'agent-usage-plugin',
-    'office': 'office',
     'polish': 'paseo-chat-polish',
     'bots': 'personal-assistants',
 }

@@ -11,7 +11,7 @@ Treat plugins as trusted programs. Inspect build steps, installed dependencies, 
 Merge requests in this project, default branch pipelines and release tags check every plugin manifest and lockfile, even when only one plugin changed. Scheduled default branch pipelines and tags also scan the Git history for secrets.
 
 - GitLab Advanced SAST checks changed code and its dependents in merge requests and performs a full scan on the default branch and release tags. Forks without Advanced SAST use GitLab's Semgrep analyzer.
-- GitLab dependency scanning checks all six npm lockfiles, including development dependencies. Each package must produce a CycloneDX inventory. Dispatch and Orchestrator have no npm dependencies. Forks without GitLab dependency scanning still run the npm checks.
+- GitLab dependency scanning checks all six npm lockfiles, including the shared `client-tests/` development dependencies. Each package must produce a CycloneDX inventory. Dispatch and Orchestrator have no npm dependencies. Forks without GitLab dependency scanning still run the npm checks.
 - The pipeline blocks failed or incomplete scans, every secret finding, new High findings and all Critical or Unknown findings. Tags block **all** High findings, including existing ones. Maintainers can inspect the restricted reports in the scanner jobs. Artifacts have a seven-day expiration.
 - Before plugin tests, the policy checks published manifests, npm configuration, registry URLs and SHA-512 integrity fields. Only Bots and Chat Polish have approved install commands. Both disable lifecycle scripts.
 - Each npm test job verifies package signatures and available provenance attestations. The npm audits block runtime advisories at Low and above and development advisories at High and above.

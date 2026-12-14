@@ -51,6 +51,6 @@ Use Node 22.18 or newer in the Node 22 line.
 node --experimental-strip-types --test tests/*.test.mjs
 ~~~
 
-The [mounted client tests](../.ci/dispatch.test.mjs) reuse Office's pinned development packages. From the repository root after installing those packages with `npm ci --ignore-scripts` in `office/`, run `node --test .ci/dispatch.test.mjs`. Dispatch itself has no install scripts or npm dependencies.
+The [mounted client tests](../.ci/dispatch.test.mjs) use the shared development packages. From the repository root after installing those packages with `npm ci --ignore-scripts` in `client-tests/`, run `node --test .ci/dispatch.test.mjs`. Dispatch itself has no install scripts or npm dependencies.
 
 See [Contributing](../CONTRIBUTING.md), [Security](../SECURITY.md) and the [MIT license](LICENSE).

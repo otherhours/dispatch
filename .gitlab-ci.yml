@@ -169,7 +169,7 @@ polish:
     expire_in: 3 days
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*", "usage/**/*", "office/client/matchday*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*", "usage/**/*", "client-tests/**/*"]
   script:
     - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
@@ -177,27 +177,20 @@ polish:
     - |
       node --input-type=module -e "const shell = await import('./server/headless-shell.ts'); await shell.installHeadlessShell(); if (!shell.headlessShell()) process.exit(1)"
     - npm test
-    - npm ci --prefix ../office --ignore-scripts --no-audit --no-fund
+    - npm ci --prefix ../client-tests --ignore-scripts --no-audit --no-fund
     - npm ci --prefix ../usage --ignore-scripts --no-audit --no-fund
     - node --experimental-strip-types ../.ci/dispatch.visual.mjs
     - node --experimental-strip-types ../.ci/planner.visual.mjs
-    - node --experimental-strip-types ../.ci/matchday.visual.mjs
     - node --experimental-strip-types ../.ci/form.visual.mjs
 
-office:
+client-tests:
   extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "office/**/*", "dispatch/**/*", "orchestrator/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "client-tests/**/*", "dispatch/**/*", "orchestrator/**/*"]
   script:
     - ./node_modules/.bin/tsc -p ../.ci/tsconfig.plugins.json
     - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs
-    - npm run check:world
-    - npm run check:genui
-    - npm run typecheck
-    - chown -R node:node "$PWD"
-    - runuser -u node -- npm test -- --testTimeout=30000 --maxWorkers=2
-    - runuser -u node -- npm run test:scripts
 
 install-check:
   stage: smoke
