@@ -10,8 +10,16 @@ const frames = []
 for (const width of [320, 390, 810, 1300]) {
   const app = await mountPlanner({ compact: width < 810, reply: (_, input) => route(input, [], catalog) })
   try {
-    await app.press('Complex')
-    await app.press('Includes UI')
+    if (width === 320 || width === 1300) {
+      await app.press('Describe task')
+      await app.enter('Task description', 'Refactor the dashboard across multiple services')
+      await app.press('Suggest')
+      await app.press('Add budget')
+      await app.enter('Codex remaining (%)', '43')
+    } else {
+      await app.press('Complex')
+      await app.press('Includes UI')
+    }
     await app.press('128k')
     await app.press('Preview team')
     assert.match(app.text(), /Architect.*Designer.*Builder.*Reviewer.*Verifier/)

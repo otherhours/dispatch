@@ -18,6 +18,6 @@
       "react/*": ["@types/react/*"]
     }
   },
-  "include": ["../dispatch/**/*.ts", "../dispatch/**/*.tsx", "../orchestrator/**/*.ts", "../orchestrator/**/*.tsx"],
+  "include": ["../dispatch/**/*.ts", "../dispatch/**/*.tsx", "../orchestrator/**/*.ts", "../orchestrator/**/*.tsx", "../tools/**/*.ts", "../tools/**/*.tsx"],
   "exclude": ["**/node_modules"]
 }

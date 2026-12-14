@@ -6,6 +6,12 @@ Include the plugin folder, affected commit, Paseo version, platform, impact and 
 
 Treat plugins as trusted programs. Inspect build steps, installed dependencies, data retention and outbound destinations before enabling them. The README in each plugin directory describes its access. Review changes to permissions and providers again before upgrading.
 
+## Optional local commands
+
+Run the [branch review](review/) and [Raycast](raycast/) commands from a trusted checkout with trusted Git configuration and CLI tools. Only configure worktrees you control. Raycast can display session counts and copy a review draft to the macOS clipboard. Clipboard history or sync can retain the draft. Keep project aliases and private paths out of the repository.
+
+The review command has a local preflight. Its optional `--codex` mode requires a full HEAD, a clean checkout and confirmation. It uses a read-only shell sandbox. A configured provider may receive code and local context, and integrations may have separate access. Check those settings before confirming. No review command posts to GitLab.
+
 ## Pipeline checks
 
 Merge requests in this project, default branch pipelines and release tags check every plugin manifest and lockfile, even when only one plugin changed. Scheduled default branch pipelines and tags also scan the Git history for secrets.

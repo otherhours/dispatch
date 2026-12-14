@@ -28,7 +28,7 @@ function bundle(folder) {
   }).outputFiles[0].text
 }
 const dispatch = bundle('dispatch')
-let planner
+let planner, tools
 
 const colors = {
   surface0: '#0D1916', surface1: '#14251F', surface2: '#1D312A', border: '#3A5449',
@@ -39,7 +39,9 @@ const colors = {
 export const mountDispatch = options => mount(dispatch, options)
 export const mountPlanner = options => mount(planner ??= bundle('orchestrator'), options)
 
-async function mount(code, { composer, agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
+export const mountHandoff = options => mount(tools ??= bundle('tools'), options)
+
+async function mount(code, { composer, agentId, agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
   const copied = [], urls = [], opened = [], calls = [], toasts = [], screens = []
   const openScreen = ({ screenId }) => screens.push(screenId)
   const toast = { show: message => toasts.push(message), error: message => toasts.push(message) }
@@ -71,7 +73,7 @@ async function mount(code, { composer, agents = [], reply, compact = false, them
     return () => { delete registry[key] }
   }
   const dispose = module.exports.default({
-    addComposerItem: register('composer'), addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
+    addAgentPanel: register('panel'), addComposerItem: register('composer'), addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
   })
 
   const refs = createEntityRefs()
@@ -97,23 +99,28 @@ async function mount(code, { composer, agents = [], reply, compact = false, them
     for (const update of listeners) update()
   }
   populate(agents)
+  let activeHost
+  const lookup = (entries, ref) => entries.find(item => typeof ref === 'string'
+    ? item.hostId === activeHost && item.id === ref : item.ref === ref) ?? null
   const source = {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     getSnapshot: () => snapshot,
-    getWorkspace: ref => snapshot.workspaces.find(item => item.ref === ref) ?? null,
-    getAgent: ref => snapshot.agents.find(item => item.ref === ref) ?? null,
+    getWorkspace: ref => lookup(snapshot.workspaces, ref),
+    getAgent: ref => lookup(snapshot.agents, ref),
   }
   const invoke = async (name, input) => {
     calls.push({ name, input: structuredClone(input) })
-    return reply(calls.length, structuredClone(input))
+    return reply(calls.length, structuredClone(input), name)
   }
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  const render = async hostId => act(async () => {
+  const render = async (hostId, selected = agentId) => act(async () => {
+    activeHost = hostId
     const props = { theme, layout: { platform: 'web', compact }, host: { id: hostId, label: hostId } }
-    const screen = h(registry.screen.Component, {
-      ...props, params: {}, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
+    const panel = selected ? { workspaceId: 'ws-' + selected, params: { agentId: selected } } : { params: {} }
+    const screen = h((selected ? registry.panel : registry.screen).Component, {
+      ...props, ...panel, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
     })
     const header = sidebar && h(registry.sidebar.Component, { ...props, openScreen, currentScreen: null })
     menu = undefined
@@ -130,7 +137,8 @@ async function mount(code, { composer, agents = [], reply, compact = false, them
     async enter(label, text) {
       const input = control(label)
       assert.ok(input, `Missing field: ${label}`)
-      const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+      const proto = input.tagName === 'INPUT' ? window.HTMLInputElement.prototype : window.HTMLTextAreaElement.prototype
+      const setValue = Object.getOwnPropertyDescriptor(proto, 'value').set
       await act(async () => {
         setValue.call(input, text)
         input.dispatchEvent(new window.Event('input', { bubbles: true }))

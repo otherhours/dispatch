@@ -13,7 +13,7 @@ const items = [
   { iid: 42, title: 'Keep the active session after a reconnect', source: 'fix/reconnect', pipeline: 'failed' },
   { iid: 46, title: 'Add keyboard shortcuts to the command menu', source: 'feat/shortcuts', pipeline: 'success' },
 ].map(mr => ({
-  ...mr, target: 'main', sha: 'a'.repeat(40), updatedAt: checkedAt, draft: false, conflict: false,
+  ...mr, target: 'main', sameProject: true, sha: 'a'.repeat(40), updatedAt: checkedAt, draft: false, conflict: false,
   mergeStatus: 'mergeable', pipelineId: 800 + mr.iid,
 }))
 const projects = [{ project: 'workshop/atlas', issue: null, truncated: false, items }]
@@ -43,10 +43,16 @@ const frames = []
 for (const width of [320, 390, 768, 1300]) {
   const dark = width === 320 || width === 1300
   const app = await mountDispatch({
-    agents, compact: width < 740, theme: dark ? undefined : light, reply: () => ({ checkedAt, projects }),
+    agents, compact: width < 740, theme: dark ? undefined : light, reply: (_, input, name) => name === 'dispatch.snapshot'
+      ? { checkedAt, projects }
+      : { issue: null, truncated: false, jobs: [{ id: 7001, stage: 'test', name: 'client-tests', allowed: false }] },
   })
   try {
     await app.press('Check GitLab')
+    if (dark) {
+      await app.press('Investigate CI for workshop/atlas!42')
+      assert.ok(app.control('Open job 7001 for workshop/atlas!42'))
+    }
     assert.ok(app.control('Open agent 1') && app.control('Open workshop/atlas!42'), 'Expected populated sections')
     for (const icon of app.container.querySelectorAll('[data-icon]')) {
       icon.style.display = 'flex'

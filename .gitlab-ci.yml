@@ -137,7 +137,7 @@ orchestrator:
     - changes: [".gitlab-ci.yml", ".ci/**/*", "orchestrator/**/*"]
   script:
     - cd orchestrator
-    - node --experimental-strip-types --test router.test.mjs
+    - node --experimental-strip-types --test *.test.mjs
 
 bots:
   extends: .npm
@@ -169,7 +169,7 @@ polish:
     expire_in: 3 days
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "orchestrator/**/*", "usage/**/*", "client-tests/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "tools/**/*", "orchestrator/**/*", "usage/**/*", "client-tests/**/*"]
   script:
     - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
@@ -182,15 +182,23 @@ polish:
     - node --experimental-strip-types ../.ci/dispatch.visual.mjs
     - node --experimental-strip-types ../.ci/planner.visual.mjs
     - node --experimental-strip-types ../.ci/form.visual.mjs
+    - node --experimental-strip-types ../.ci/handoff.visual.mjs
 
 client-tests:
   extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "client-tests/**/*", "dispatch/**/*", "orchestrator/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "client-tests/**/*", "dispatch/**/*", "tools/**/*", "orchestrator/**/*"]
   script:
     - ./node_modules/.bin/tsc -p ../.ci/tsconfig.plugins.json
-    - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs
+    - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs ../.ci/workflow.test.mjs
+
+local-tools:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "review/**/*", "raycast/**/*"]
+  script:
+    - node --test review/*.test.mjs raycast/*.test.mjs
 
 install-check:
   stage: smoke

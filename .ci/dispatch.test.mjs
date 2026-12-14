@@ -153,7 +153,7 @@ test('phone layout keeps GitLab nearby when many agents are active', async t => 
   assert.ok(app.control('Open agent 6'))
 })
 
-test('the actual server entry registers one RPC and returns an idempotent cleanup for Paseo', async () => {
+test('the actual server entry registers the snapshot and failed jobs RPCs and returns an idempotent cleanup for Paseo', async () => {
   const load = createRequire(new URL('../client-tests/package.json', import.meta.url))
   const code = load('esbuild').buildSync({
     entryPoints: [fileURLToPath(new URL('../dispatch/index.server.ts', import.meta.url))],
@@ -164,8 +164,15 @@ test('the actual server entry registers one RPC and returns an idempotent cleanu
   const registrations = []
   const cleanup = module.exports.default({ handle: (...args) => registrations.push(args) })
   assert.equal(typeof cleanup, 'function')
-  assert.equal(registrations.length, 1)
-  const [[contract, handler]] = registrations
+  assert.equal(registrations.length, 2)
+  const [contract, handler] = registrations.find(([rpc]) => rpc.name === 'dispatch.snapshot')
+  const [failures, inspect] = registrations.find(([rpc]) => rpc.name === 'dispatch.failures')
+  const input = { projectIndex: 0, expectedProject: project, iid: mr.iid, sha: mr.sha, pipelineId: 951 }
+  assert.equal(failures.input.safeParse(input).success, true)
+  for (const change of [{ project: 'other/project' }, { sha: 'HEAD' }, { projectIndex: -1 }, { pipelineId: 0 }]) {
+    assert.equal(failures.input.safeParse({ ...input, ...change }).success, false)
+  }
+  assert.equal(failures.output.parse(await inspect(input)).issue, 'stale')
   assert.equal(contract.name, 'dispatch.snapshot')
   assert.equal(contract.input.safeParse({ project: 'other/project' }).success, false)
   assert.equal(contract.output.parse(await handler({})).projects.length, 0)
