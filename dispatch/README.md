@@ -21,6 +21,10 @@ paseo plugin ls otherhours-dispatch
 
 Keep the directory in place. After reviewing an update, run `paseo plugin reload otherhours-dispatch`. Use `paseo plugin disable otherhours-dispatch` to stop the plugin and `paseo plugin remove otherhours-dispatch` to unregister it. The host configuration file can remain after removal.
 
+## Version
+
+**Dispatch → Settings → Modules** shows the version bundled with the client. See the [changelog](CHANGELOG.md) for changes by version. For a Git installation, use the revision in `paseo plugin ls otherhours-dispatch` to identify the exact commit.
+
 ## Modules
 
 Open **Dispatch → Settings → Modules**, review the host-wide switches, select **Save modules**, then run `paseo plugin reload otherhours-dispatch` on that host. Restarting reloads the whole plugin. Finish active work first. The **Active** and **Off** labels describe the running version. Switches show what will be requested at the next startup.

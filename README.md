@@ -10,6 +10,10 @@
 
 The [review CLI](review/) and [Raycast commands](raycast/) are optional local tools. They require no additional plugin.
 
+## Plugin releases
+
+[GitLab releases](https://gitlab.com/otherhours/paseo-plugins/-/releases) use separate tags for Dispatch (`dispatch-vX.Y.Z`), Chat Polish (`polish-vX.Y.Z`) and Newton Heath (`theme-vX.Y.Z`). To pin a Git installation, use a published tag for that plugin as the `--ref` value. See [Plugin versions](CONTRIBUTING.md#plugin-versions) for the release workflow.
+
 ## Install Dispatch
 
 This checkout contains the consolidated development version. The tag `v2026.12.13` predates Dispatch. Review the source before installing. Paseo plugins run with host access.

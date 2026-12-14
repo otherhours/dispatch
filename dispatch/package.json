@@ -1,7 +1,7 @@
 {
   "name": "otherhours-dispatch",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc --noEmit",

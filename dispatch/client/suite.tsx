@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useSettings, type PluginScreenProps, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import dispatch from "../package.json";
 import { moduleSettings, type Feature, type ModuleStatus, type Modules } from "../shared/modules";
 import { DispatchScreen } from "./screen";
 import { TeamPlanner } from "./orchestrator/planner";
@@ -92,7 +93,10 @@ function Choices({ surface, state }: { surface: PluginSurfaceProps; state: Modul
   };
   return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, alignItems: "center" }}>
     <View style={{ gap: 12, width: "100%", maxWidth: 760 }}>
-      <Text accessibilityRole="header" style={{ fontSize: 23, fontWeight: "700", color: c.foreground }}>Dispatch modules</Text>
+      <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
+        <Text accessibilityRole="header" style={{ flexGrow: 1, fontSize: 23, fontWeight: "700", color: c.foreground }}>Dispatch modules</Text>
+        <Text selectable style={text}>Dispatch v{dispatch.version}</Text>
+      </View>
       <Text style={text}>Settings apply to everyone on this host. The inbox stays available. Finish active work before reloading.</Text>
       {state.issue && <Text style={{ ...text, color: c.statusWarning }}>Dispatch could not verify the host configuration at startup. Check the files and reload.</Text>}
       {state.conflicts.length > 0 && <Text style={{ ...text, color: c.statusWarning }}>
