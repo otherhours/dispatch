@@ -205,6 +205,7 @@ export function assistantErrorKey(code: string) {
     case "BOT_OPTIONS_UNAVAILABLE": return "botOptionsUnavailable";
     case "SKILL_USER_OWNED": return "userSkill";
     case "MEMORY_CONFLICT": return "stale";
+    case "MEMORY_CREDENTIAL": return "memCopyCredential";
     case "MEMORY_ID_REQUIRED": return "stale";
     case "INVALID_EXPIRES_AT": return "invalidExpiresAt";
     case "BOT_IMPORT_EXPIRED": return "reviewImportExpired";
@@ -264,7 +265,9 @@ export function useAssistantData(live = false) {
         // A write can target a different host from the component's event subscription.
         switch (input.op) {
           case "create": void refresh(cache, "list"); break;
-          case "memory": await refresh(cache, { id: input.id, hostId: input.hostId, area: "details" }); break;
+          case "memory":
+            await refresh(cache, { id: input.change.action === "copy" ? input.change.targetId : input.id, hostId: input.hostId, area: "details" });
+            break;
           case "skills":
             if (input.change.action !== "preview") await refresh(cache, { id: input.id, hostId: input.hostId, area: "skills" });
             break;
@@ -274,7 +277,7 @@ export function useAssistantData(live = false) {
       return result;
     } catch (failure) {
       if (!live && failure instanceof Error && failure.message === "MEMORY_CONFLICT" && input.op === "memory") {
-        await refresh(cache, { id: input.id, area: "details" });
+        await refresh(cache, { id: input.id, hostId: input.hostId, area: "details" });
       }
       setError(label(failure));
       return null;

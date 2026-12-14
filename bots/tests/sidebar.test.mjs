@@ -468,6 +468,35 @@ test("Bot shortcuts use sidebar positions, the focused host, and the row's open 
 });
 
 
+test("memory copy previews the saved details and requires a recipient even when only one is available", () => {
+  const { Collection } = loadModule(resolve(import.meta.dirname, "../client/collection"));
+  const item = { id: "memory", category: "preferences", tags: [], history: [], importance: 3, pinned: false,
+    l0: "Private heading", l1: "Private summary", l2: "Use focused tests", expiresAt: "2099-01-01" };
+  const key = ["assistants", fixture.id, "memory-targets", fixture.hostId];
+  cache.setQueryData(key, { memoryTargets: [{ id: "one", name: "Reviewer" }] });
+  sidebarSettings = { value: item };
+  const changes = [];
+  const render = (memoryEnabled) => renderToStaticMarkup(createElement(QueryClientProvider, { client: cache }, createElement(Collection, {
+    theme, id: fixture.id, hostId: fixture.hostId, tab: "memory", locale: "en-US", details: { data: { bot: { memoryEnabled } } },
+    data: { t: translator, change: async (input) => { changes.push(input); }, setError() {} },
+  })));
+  try {
+    assert.doesNotMatch(render(false), /aria-label="memCopy"/);
+    assert.match(render(true), /aria-label="memCopy"/);
+    pressHandlers.get("memCopy")();
+    const review = render(true);
+    assert.match(review, /memCopyPick.*Use focused tests.*memCopyExpiry.*memCopyHint.*memCopyConfirm/);
+    assert.doesNotMatch(review, /Private heading|Private summary/);
+    pressHandlers.get("memCopyConfirm")();
+    assert.deepEqual(changes, []);
+    pressHandlers.get("cancel")();
+    assert.equal(sidebarSettings.value, item);
+  } finally {
+    sidebarSettings = undefined;
+    cache.removeQueries({ queryKey: key, exact: true });
+  }
+});
+
 test("a weekly task shows its selected days and saves its timezone without converting a legacy task", async () => {
   const { Collection } = loadModule(resolve(import.meta.dirname, "../client/collection"));
   const task = { id: "weekly", prompt: "List items", cron: "0 9 * * 1,5", timezone: "Asia/Shanghai", status: "active" };

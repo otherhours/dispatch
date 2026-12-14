@@ -131,6 +131,57 @@ test("scheduled runs receive read-only bot_mem_* tools while interactive bots re
   assert.equal(afterReset.memories.length, 1);
 });
 
+test("copying memory requires one enabled local recipient and a current active source", async (t) => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "paseo-mem-copy-")));
+  const previousHome = process.env.PASEO_HOME;
+  process.env.PASEO_HOME = home;
+  t.after(async () => {
+    if (previousHome === undefined) delete process.env.PASEO_HOME;
+    else process.env.PASEO_HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  });
+  const { default: contribute } = await loadPlugin();
+  const handlers = new Map();
+  t.after(contribute({
+    registerSettings: () => ({ read: async () => ({ status: "ready", values: { autoExtractMemories: false } }) }),
+    addHook: () => {},
+    handle: ({ name }, handler) => handlers.set(name, handler),
+  }));
+  const { memoryAction } = await import("../shared/bots.ts");
+  const { createStore } = await import("../server/store.ts");
+  const store = createStore(join(home, "plugin-data", "personal-assistants"));
+  const [source] = await store.list();
+  const target = await store.create({ name: "Reviewer" });
+  const disabled = await store.create({ name: "Private", memoryEnabled: false });
+  const memory = (id, change) => handlers.get("assistants")({ op: "memory", id, change: memoryAction.parse(change) }, { paseo: {} });
+  const targets = await memory(source.id, { action: "copy-targets" });
+  assert.deepEqual(targets.memoryTargets, [{ id: target.id, name: target.name }]);
+  assert.deepEqual((await memory(disabled.id, { action: "copy-targets" })).memoryTargets, []);
+  const save = async (l2, extra = {}) => (await memory(source.id, { action: "save", category: "facts", l2, ...extra })).memories[0];
+  const original = await save("Run the focused tests first.");
+  const copy = { action: "copy", targetId: target.id, targetName: target.name, id: original.id, revision: original.revision };
+  for (const extra of [{ targetHostId: "remote" }, { l2: "override" }, { targetId: "../../other" }, { project: "../private" }])
+    assert.equal(memoryAction.safeParse({ ...copy, ...extra }).success, false);
+  for (const extra of [{ targetId: source.id, targetName: source.name }, { targetId: disabled.id, targetName: disabled.name },
+    { targetName: "Renamed" }, { revision: 2 }])
+    assert.equal((await memory(source.id, { ...copy, ...extra })).error, "MEMORY_CONFLICT");
+  const expired = await save("Obsolete decision", { expiresAt: "2000-01-01" });
+  assert.equal((await memory(source.id, { ...copy, id: expired.id })).error, "MEMORY_CONFLICT");
+  const sensitive = await save("password = example");
+  assert.equal((await memory(source.id, { ...copy, id: sensitive.id })).error, "MEMORY_CREDENTIAL");
+  assert.deepEqual((await memory(target.id, { action: "list" })).memories, []);
+  assert.deepEqual(await memory(source.id, copy), { memoryCopied: true });
+  assert.deepEqual(await memory(source.id, copy), { memoryCopied: false });
+  const [entry] = (await memory(target.id, { action: "list" })).memories;
+  assert.equal(entry.copiedFrom, source.name);
+  await memory(target.id, { action: "forget", id: entry.id, revision: 1 });
+  assert.deepEqual(await memory(source.id, copy), { memoryCopied: false }, "leave archived copies alone");
+  await memory(target.id, { action: "forget", id: entry.id, revision: 2, permanent: true });
+  assert.deepEqual((await memory(target.id, { action: "list", includeArchived: true })).memories, []);
+  await memory(source.id, { action: "forget", id: original.id, revision: 1 });
+  assert.equal((await memory(source.id, { ...copy, revision: 2 })).error, "MEMORY_CONFLICT");
+});
+
 test("memory extractor skips explicit memory and Bot creation tools and processes eligible turns", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "paseo-mem-extract-"));
   t.after(() => rm(root, { recursive: true, force: true }));

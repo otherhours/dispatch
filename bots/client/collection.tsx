@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Icon, SettingsCard, SettingsRow, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Linking, Platform, Pressable, Switch, Text, View, type TextInput } from "react-native";
-import { MEMORY_CATEGORIES, skillId, type BotAgentConfig, type Memory, type MemoryCategory, type Skill, type Task } from "../shared/bots";
+import { MEMORY_CATEGORIES, memoryProject, skillId, type BotAgentConfig, type Memory, type MemoryCategory, type Skill, type Task } from "../shared/bots";
 import { assistantErrorKey, type AssistantData, type AssistantResult } from "./data";
 import { categoryMessageKey, countMemoryFilters, filterMemories, isMemoryExpired, MEMORY_FILTER_ORDER, parseTagInput, type MemoryFilter } from "./memory-filter";
 import type { EventTask } from "../shared/event-tasks";
@@ -106,7 +106,7 @@ function TaskSegments({ theme, t, kind, onChange, children }: {
 export function Collection({ theme, id, data, locale, tab, details, hostId, onSuspend }: Props & {
   tab: Tab; locale: string; details: UseQueryResult<AssistantResult>; hostId?: string; onSuspend?(): void;
 }) {
-  const [editing, setEditing] = useState<Entry | "new" | "import" | "reset-cache" | null>(null);
+  const [editing, setEditing] = useState<Entry | { copy: Memory } | "new" | "import" | "reset-cache" | null>(null);
   const restored = tab === "tasks" ? suspendedMailEvent(hostId ?? "", id) : undefined;
   const [taskKind, setTaskKind] = useState<TaskKind>(restored ? "event" : "schedule");
   const [eventView, setEventView] = useState<{ edit: EventTask | undefined } | { connect: string } | undefined>(restored && { edit: restored.task });
@@ -133,7 +133,7 @@ export function Collection({ theme, id, data, locale, tab, details, hostId, onSu
   const memoryList = tab === "memory" ? (rawEntries as Memory[]) : [];
   const memoryCounts = useMemo(() => tab === "memory" ? countMemoryFilters(memoryList) : null, [tab, memoryList]);
   const entries = useMemo(() => tab === "memory" ? filterMemories(memoryList, memFilter, memQuery) : rawEntries, [tab, memoryList, memFilter, memQuery, rawEntries]);
-  function edit(value: Entry | "new" | "import" | "reset-cache") {
+  function edit(value: NonNullable<typeof editing>) {
     data.setError("");
     setNote("");
     setEditing(value);
@@ -147,7 +147,11 @@ export function Collection({ theme, id, data, locale, tab, details, hostId, onSu
   if (editing === "import") return <ImportSkills {...{ theme, id, data: scoped }} onClose={finish} />;
   if (editing === "reset-cache") return <ResetMemoryCache {...{ theme, id, data: scoped }} onCancel={finish} onDone={() => { finish(); setNote(t("memResetCacheDone")); }} />;
   if (editing) {
-    if (tab === "memory") return <MemoryEditor {...{ theme, id, data: scoped, locale }} item={editing === "new" ? undefined : editing as Memory} onClose={finish} />;
+    if (editing !== "new" && "copy" in editing) return <CopyMemory {...{ theme, id, hostId, data: scoped, locale }}
+      item={editing.copy} onCancel={() => edit(editing.copy)} onCopied={(note) => { finish(); setNote(note); }} />;
+    if (tab === "memory") return <MemoryEditor {...{ theme, id, data: scoped, locale }}
+      onCopy={details.data?.bot?.memoryEnabled ? (copy) => edit({ copy }) : undefined}
+      item={editing === "new" ? undefined : editing as Memory} onClose={finish} />;
     if (tab === "skills") return <SkillEditor {...{ theme, id, data: scoped }} item={editing === "new" ? undefined : editing as Skill} onClose={finish} />;
     return <TaskEditor {...{ theme, id, data: scoped, days, hostId }} defaults={editing === "new" ? details.data?.bot?.agentConfig : undefined} item={editing === "new" ? undefined : editing as Task}
       onClose={finish} onRun={() => { finish(); setNote(t("sent")); }} />;
@@ -165,7 +169,7 @@ export function Collection({ theme, id, data, locale, tab, details, hostId, onSu
   function describe(item: Entry) {
     if ("l0" in item) {
       const cat = t(categoryMessageKey(item.category));
-      const src = t(item.source === "bot" ? "memoryBot" : "memoryUser");
+      const src = item.copiedFrom ? t("memCopiedFrom", { name: item.copiedFrom }) : t(item.source === "bot" ? "memoryBot" : "memoryUser");
       const expired = !item.archived && isMemoryExpired(item);
       return {
         title: item.l0 || item.l2,
@@ -397,7 +401,61 @@ function ResetMemoryCache({ theme, id, data, onCancel, onDone }: Props & { onCan
   </View>;
 }
 
-function MemoryEditor({ theme, id, data, locale, item, onClose }: Props & { locale: string; item?: Memory; onClose(): void }) {
+function CopyMemory({ theme, id, hostId, data, locale, item, onCancel, onCopied }: Props & {
+  hostId?: string; locale: string; item: Memory; onCancel(): void; onCopied(note: string): void;
+}) {
+  const { t, pending } = data;
+  const [target, setTarget] = useState<{ id: string; name: string }>();
+  const [project, setProject] = useState("");
+  const targets = useQuery({
+    queryKey: ["assistants", id, "memory-targets", hostId],
+    queryFn: () => data.call({ op: "memory", id, change: { action: "copy-targets" } }),
+    retry: false, gcTime: 0,
+  });
+  const options = targets.data?.memoryTargets ?? [];
+  const recipient = options.find((bot) => bot.id === target?.id && bot.name === target.name);
+  const invalid = !!project.trim() && !memoryProject.safeParse(project).success;
+
+  async function copy() {
+    if (!recipient || invalid || pending || targets.isError) return;
+    const result = await data.change({ op: "memory", id, change: {
+      action: "copy", id: item.id, revision: item.revision, targetId: recipient.id, targetName: recipient.name,
+      project: project.trim() || undefined,
+    } });
+    if (result?.memoryCopied !== undefined)
+      onCopied(t(result.memoryCopied ? "memCopyDone" : "memCopyDuplicate", { name: recipient.name }));
+  }
+
+  return <View style={{ gap: 16 }}>
+    <ModalText theme={theme} strong>{t("memCopy")}</ModalText>
+    {targets.isError ? <>
+      <Status theme={theme} text={data.label(targets.error)} />
+      <Button theme={theme} outline label={t("retry")} onPress={() => void targets.refetch()} />
+    </> : !options.length ? <Muted theme={theme}>{t(targets.isPending ? "loading" : "memCopyEmpty")}</Muted> : <>
+      <SelectField theme={theme} label={t("memCopyTarget")} value={recipient?.id ?? ""} placeholder={t("memCopyPick")} disabled={pending}
+        choices={options.map((bot) => ({ value: bot.id, label: bot.name + " · " + bot.id.slice(0, 8) }))}
+        onChange={(value) => setTarget(options.find((bot) => bot.id === value))} />
+      <Field theme={theme} label={t("memCopyProject")} value={project} onChangeText={setProject} maxLength={64}
+        error={invalid ? t("memCopyProjectInvalid") : undefined} />
+      <FieldGroup theme={theme}>
+        <ModalText theme={theme} strong>{t(categoryMessageKey(item.category))}</ModalText>
+        <ModalText theme={theme}>{item.l2}</ModalText>
+        {item.expiresAt && <Muted theme={theme}>{t("memCopyExpiry", { date: displayDate(item.expiresAt, locale) })}</Muted>}
+      </FieldGroup>
+      <Muted theme={theme}>{t("memCopyHint")}</Muted>
+    </>}
+    <Status theme={theme} text={data.error} />
+    <ActionBar>
+      <Button theme={theme} quiet label={t("cancel")} disabled={pending} onPress={onCancel} />
+      <Button theme={theme} primary label={t("memCopyConfirm")} disabled={!recipient || invalid || targets.isError || pending}
+        busy={pending} onPress={() => void copy()} />
+    </ActionBar>
+  </View>;
+}
+
+function MemoryEditor({ theme, id, data, locale, item, onClose, onCopy }: Props & {
+  locale: string; item?: Memory; onClose(): void; onCopy?(item: Memory): void;
+}) {
   const [category, setCategory] = useState<MemoryCategory>(item?.category ?? "preferences");
   const [l0, setL0] = useState(item?.l0 ?? "");
   const [l1, setL1] = useState(item?.l1 ?? "");
@@ -457,6 +515,8 @@ function MemoryEditor({ theme, id, data, locale, item, onClose }: Props & { loca
   }
 
   const inactive = Boolean(item && (item.archived || isMemoryExpired(item)));
+  const saved = item && l2 === item.l2 && l0 === item.l0 && l1 === item.l1 && category === item.category &&
+    tagsText === item.tags.join(", ") && pinned === item.pinned && importance === item.importance && expiresAt === (item.expiresAt ?? "");
 
   if (deleting) {
     return <ConfirmDelete {...{ theme, data }}
@@ -520,6 +580,8 @@ function MemoryEditor({ theme, id, data, locale, item, onClose }: Props & { loca
         ))}
     </Disclosure>}
 
+    {onCopy && item && !inactive && <Button theme={theme} outline label={t("memCopy")} disabled={pending || !saved || invalidExpiry}
+      onPress={() => onCopy(item)} />}
     <EditorActions {...{ theme, data, onClose }} save={() => void save()}
       remove={item ? () => setDeleting(true) : undefined}>
       {item?.archived && <Button theme={theme} outline label={t("memRestore")} disabled={pending} onPress={() => void restore()} />}

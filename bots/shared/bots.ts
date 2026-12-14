@@ -72,6 +72,7 @@ const memory = z.object({
   importance: z.number().int().min(1).max(5),
   pinned: z.boolean(),
   source: z.enum(["bot", "user"]),
+  copiedFrom: storedName.optional(),
   expiresAt: z.string().optional(),
   archived: z.boolean(),
   revision: z.number().int().positive(),
@@ -148,7 +149,20 @@ export const memForgetInput = z.object({
   reason: z.string().trim().max(240).optional(),
   permanent: z.boolean().optional(),
 });
+// A backstop for common credential formats. The user still reviews every copy.
+export function hasMemoryCredential(text: string) {
+  return /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|glpat-|gh[pousr]_|github_pat_|xox[baprs]-)[a-z0-9_-]{12,}/i.test(text)
+    || /\b(?:password|passwd|api[_-]?key|(?:access[_-]?)?token|client[_-]?secret)["']?\s*[:=]\s*\S|\bbearer\s+[\w.-]{8,}/i.test(text);
+}
+export const memoryProject = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}][\p{L}\p{N}._/-]*$/u)
+  .refine((value) => !hasMemoryCredential(value));
+export const memoryCopyInput = z.strictObject({
+  action: z.literal("copy"), id, revision: z.number().int().positive(),
+  targetId: botId, targetName: storedName, project: memoryProject.optional(),
+});
 export const memoryAction = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("copy-targets") }),
+  memoryCopyInput,
   z.object({
     action: z.literal("list"),
     category: memoryCategory.optional(),
@@ -287,6 +301,8 @@ export const assistantRpc = defineRpc({
       z.object({ action: z.literal("event_connection"), id: z.uuid() })]), hostId: id.optional() }),
   ]),
   output: z.object({
+    memoryTargets: z.array(z.object({ id: botId, name: storedName })).optional(),
+    memoryCopied: z.boolean().optional(),
     agentOptions: agentOptions.optional(), bots: z.array(bot).optional(), bot: bot.optional(), agent: agentRef.optional(), memories: z.array(memory).optional(),
     skills: z.array(skill).optional(), tasks: z.array(task).optional(), error: z.string().optional(),
     mcpServers: z.array(mcpSettingsEntry).optional(), mcpStatus: mcpStatus.optional(),

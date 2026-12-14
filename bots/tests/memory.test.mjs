@@ -4,6 +4,43 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+test("concurrent copies are independent, deduplicated, and expose only the reviewed details to tools", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "paseo-mem-copy-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { createMemoryStore } = await import("../server/memory.ts");
+  const memory = createMemoryStore(root);
+  const source = { id: "primary", name: "Research" };
+  const targetId = "d961a660-2abd-4539-ae66-c2083db06db2";
+  const { entry } = await memory.upsert(source.id, {
+    mode: "add", category: "preferences", l2: "Use concise reports.", l0: "Private heading", l1: "Private summary",
+    pinned: true, importance: 5, tags: ["private"], entities: ["Alice"], expiresAt: "2099-01-01", reason: "Private history",
+  }, "bot");
+  const copy = { action: "copy", id: entry.id, revision: entry.revision, targetId, targetName: "Reviewer", project: "constructor" };
+  assert.deepEqual(await Promise.all([memory.copy(source, copy), memory.copy(source, copy)]), [true, false]);
+  const [duplicate] = await memory.listEntries(targetId);
+  assert.notEqual(duplicate.id, entry.id);
+  assert.equal(duplicate.copiedFrom, source.name);
+  assert.equal(duplicate.expiresAt, entry.expiresAt);
+  assert.equal(duplicate.pinned, false);
+  assert.equal(duplicate.importance, 3);
+  assert.deepEqual(duplicate.tags, ["constructor"]);
+  assert.deepEqual(duplicate.entities, []);
+  assert.equal(duplicate.l2, entry.l2);
+  assert.equal(duplicate.l0, entry.l2);
+  assert.equal(duplicate.l1, entry.l2);
+  assert.equal(duplicate.history.length, 1);
+  assert.equal(duplicate.history[0].by, "user");
+  const read = await memory.read(targetId, { target: duplicate.id, includeHistory: true });
+  assert.doesNotMatch(JSON.stringify(read), /Private|Alice|Research|copiedFrom/);
+  assert.equal((await memory.search(targetId, { query: "constructor" })).results.length, 1);
+  const edit = await memory.upsert(targetId, { mode: "update", id: duplicate.id, revision: 1, category: entry.category, l2: "USE   concise reports." }, "bot");
+  assert.equal(edit.entry.copiedFrom, undefined);
+  assert.equal(await memory.copy(source, copy), false);
+  assert.equal((await memory.listEntries(source.id))[0].l2, entry.l2);
+  const archived = await memory.forget(targetId, { target: duplicate.id, revision: 2 }, "bot");
+  assert.equal(archived.entry.copiedFrom, undefined);
+});
+
 test("migrates legacy assistants.json memories once into structured memories.json", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "paseo-mem-migrate-"));
   t.after(() => rm(root, { recursive: true, force: true }));

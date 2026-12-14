@@ -77,7 +77,7 @@ type ScheduledRun = z.infer<typeof runnerSchema>;
 type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
 const readableErrors = new Set([
   ...botImportErrors, "BOT_IMPORT_DELEGATION_NOTE_REQUIRED",
-  "ASSISTANT_NOT_FOUND", "AGENT_NOT_FOUND", "MEMORY_NOT_FOUND", "MEMORY_CONFLICT", "MEMORY_ID_REQUIRED", "INVALID_EXPIRES_AT", "SKILL_EXISTS", "SKILL_USER_OWNED", "SKILL_NO_HISTORY",
+  "ASSISTANT_NOT_FOUND", "AGENT_NOT_FOUND", "MEMORY_NOT_FOUND", "MEMORY_CONFLICT", "MEMORY_CREDENTIAL", "MEMORY_ID_REQUIRED", "INVALID_EXPIRES_AT", "SKILL_EXISTS", "SKILL_USER_OWNED", "SKILL_NO_HISTORY",
   "SKILL_NOT_FOUND", "INVALID_SKILL_NAME", "INVALID_SKILL_SOURCE", "NO_SKILLS_FOUND", "AMBIGUOUS_SKILL_SOURCE",
   "INVALID_SKILL_RESOURCE", "TOO_MANY_SKILLS", "TASK_NOT_FOUND", "TASK_OPERATION_FAILED",
   "TASK_CADENCE_UNSUPPORTED", "TASK_PROMPT_REQUIRED", "TASK_AGENT_UNAVAILABLE", "TASK_MODE_REQUIRED", "SCHEDULE_HOST_UNAVAILABLE", "SCHEDULE_HOST_MODEL_REFERENCE_UNSUPPORTED", "SCHEDULE_EXPLICIT_MODEL_REQUIRED", "BOT_AGENT_UNAVAILABLE", "ASSISTANT_BUSY",
@@ -1391,7 +1391,8 @@ export default function contribute(server: PluginServerContext) {
             case "create": case "delete": case "open": case "viewed": notify(); break;
             case "update": notify({ id: input.id, hostId: input.hostId, area: "profile" }); break;
             case "memory":
-              if (input.change.action !== "list") notify({ id: input.id, hostId: input.hostId, area: "details" });
+              if (input.change.action !== "list" && input.change.action !== "copy-targets")
+                notify({ id: input.change.action === "copy" ? input.change.targetId : input.id, hostId: input.hostId, area: "details" });
               break;
             case "skills":
               if (input.change.action !== "list" && input.change.action !== "preview") notify({ id: input.id, hostId: input.hostId, area: "skills" });
@@ -1559,6 +1560,19 @@ export default function contribute(server: PluginServerContext) {
             const memory = await memoriesReady;
             const change = input.change;
             if (change.action === "list") return { memories: await memory.listEntries(bot.id, change) };
+            if (change.action === "copy-targets") {
+              const targets = bot.memoryEnabled ? (await store.list()).filter((target) => target.memoryEnabled && target.id !== bot.id) : [];
+              return { memoryTargets: targets.map(({ id, name }) => ({ id, name })) };
+            }
+            if (change.action === "copy") {
+              // Resolve both profiles on this daemon. There is no destination host or caller-supplied memory body.
+              const target = await store.get(change.targetId);
+              if (!bot.memoryEnabled || !target.memoryEnabled || bot.id === target.id || target.name !== change.targetName)
+                throw new Error("MEMORY_CONFLICT");
+              const memoryCopied = await memory.copy(bot, change);
+              if (memoryCopied) notify({ id: target.id, area: "details" });
+              return { memoryCopied };
+            }
             switch (change.action) {
               case "save":
                 await memory.upsert(bot.id, { ...change, mode: change.id ? "update" : "add" }, "user");

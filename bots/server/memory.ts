@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { z } from "zod";
-import { MEMORY_CATEGORIES, type Memory, type MemoryCategory, type MemoryHistoryItem,
+import { MEMORY_CATEGORIES, hasMemoryCredential, type Memory, type MemoryCategory, type MemoryHistoryItem, type memoryCopyInput,
   type memForgetInput, type memLsInput, type memOverviewInput, type memReadInput, type memSearchInput, type memUpsertInput } from "../shared/bots.ts";
 import { createKeyedSerialQueue } from "./serial-queue.ts";
 import type { Assistant } from "./store.ts";
@@ -109,6 +109,15 @@ function isActive(entry: Memory, nowMs = Date.now()) {
   return !entry.archived && !isExpired(entry, nowMs);
 }
 
+// Keep profile names in the settings UI and out of agent tool results.
+function toolEntry({ copiedFrom: _origin, ...entry }: Memory): Memory {
+  return entry;
+}
+
+function copyKey(text: string) {
+  return text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 function appendHistory(history: MemoryHistoryItem[], item: MemoryHistoryItem) {
   return [...history, item].slice(-MAX_HISTORY);
 }
@@ -142,7 +151,7 @@ function sortActive(entries: Memory[]) {
 
 function buildCache(entries: Memory[]): MemoryCache {
   const active = entries.filter((entry) => isActive(entry));
-  const inverted: Record<string, string[]> = {};
+  const inverted: Record<string, string[]> = Object.create(null);
   const categories = {} as Record<MemoryCategory, MemoryCacheCategory>;
   for (const category of MEMORY_CATEGORIES) {
     const catEntries = sortActive(active.filter((item) => item.category === category));
@@ -354,6 +363,35 @@ export function createMemoryStore(root: string, legacyStore?: StoreReader) {
   }
 
   return {
+    copy: (source: Pick<Assistant, "id" | "name">, input: z.infer<typeof memoryCopyInput>) => {
+      if (source.id === input.targetId) throw new Error("MEMORY_CONFLICT");
+      // Hold both queues in a stable order through the revision check and destination write.
+      const [first, second] = [source.id, input.targetId].sort();
+      return queueFor(first)(() => queueFor(second)(async () => {
+        const original = (await readEntries(source.id)).find((item) => item.id === input.id);
+        if (!original) throw new Error("MEMORY_NOT_FOUND");
+        checkRevision(original, input.revision);
+        const { category, expiresAt } = original;
+        const l2 = original.l2.trim();
+        if (!l2 || !isActive(original) || (expiresAt && !Number.isFinite(Date.parse(expiresAt)))) throw new Error("MEMORY_CONFLICT");
+        if (hasMemoryCredential(l2) || hasMemoryCredential(source.name)) throw new Error("MEMORY_CREDENTIAL");
+        const entries = await readEntries(input.targetId);
+        const key = copyKey(l2);
+        // Never overwrite edits or silently recreate an archived or expired memory.
+        if (entries.some((item) => copyKey(item.l2) === key)) return false;
+        const now = new Date().toISOString();
+        const l0 = deriveL0(l2);
+        entries.unshift({
+          id: randomUUID(), uri: allocateUri(category, l0, entries), category, l0, l1: deriveL1(l2), l2,
+          tags: input.project ? [input.project] : [], entities: [], importance: 3, pinned: false,
+          source: "user", copiedFrom: source.name, expiresAt, archived: false, revision: 1,
+          createdAt: now, updatedAt: now, accessCount: 0, history: [{ revision: 1, action: "add", by: "user", at: now }],
+        });
+        await saveEntries(input.targetId, entries);
+        return true;
+      }));
+    },
+
     listEntries: (botId: string, options?: {
       category?: MemoryCategory;
       query?: string;
@@ -445,8 +483,8 @@ export function createMemoryStore(root: string, legacyStore?: StoreReader) {
       };
       entries[index] = updated;
       await writeJson(memoriesFile(botId), entries, { indent: 2 });
-      const { history, ...rest } = updated;
-      return { entry: input.includeHistory ? updated : { ...rest, history: [] as MemoryHistoryItem[] } };
+      const entry = toolEntry(updated);
+      return { entry: input.includeHistory ? entry : { ...entry, history: [] as MemoryHistoryItem[] } };
     }),
 
     upsert: (botId: string, input: z.infer<typeof memUpsertInput>, by: MemoryAuthor = "user"): Promise<UpsertResult> => queueFor(botId)(async () => {
@@ -534,7 +572,7 @@ export function createMemoryStore(root: string, legacyStore?: StoreReader) {
       if (previous) entries[index] = entry;
       else entries.unshift(entry);
       await saveEntries(botId, entries);
-      return { status: "applied", entry };
+      return { status: "applied", entry: toolEntry(entry) };
     }),
 
     forget: (botId: string, input: z.infer<typeof memForgetInput>, by: MemoryAuthor = "user") =>
@@ -549,7 +587,7 @@ export function createMemoryStore(root: string, legacyStore?: StoreReader) {
           return { deleted: true as const };
         }
         const entry = await setArchived(botId, entries, index, "forget", by, input.reason);
-        return { deleted: false as const, entry };
+        return { deleted: false as const, entry: toolEntry(entry) };
       }),
 
     restore: (botId: string, input: { id: string; revision: number; reason?: string }, by: MemoryAuthor = "user") =>
