@@ -16,9 +16,9 @@ Object.assign(globalThis, { window, document, HTMLElement, Node, ShadowRoot, req
 const { act, createElement: h } = load('react')
 const { createRoot } = load('react-dom/client')
 const code = load('esbuild').buildSync({
-  stdin: { resolveDir: fileURLToPath(new URL('../usage/', import.meta.url)), contents: `
-    export { FormScreen } from './client/form'
-    export { rateAgentCommand } from './client/form-route'
+  stdin: { resolveDir: fileURLToPath(new URL('../dispatch/', import.meta.url)), contents: `
+    export { FormScreen } from './client/usage/form'
+    export { rateAgentCommand } from './client/usage/form-route'
     export { QueryClient, QueryClientProvider } from '@tanstack/react-query'` },
   external: ['react', 'react-native', '@getpaseo/plugin/client'],
   bundle: true, write: false, format: 'cjs', jsx: 'automatic',

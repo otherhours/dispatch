@@ -116,50 +116,19 @@ theme:
     - changes: [".gitlab-ci.yml", ".ci/**/*", "theme/**/*"]
   script: [npm test]
 
-tools:
-  extends: .npm
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "tools/**/*"]
-  script: [npm test]
-
 dispatch:
+  extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
     - changes: [".gitlab-ci.yml", ".ci/**/*", "dispatch/**/*"]
   script:
-    - cd dispatch
-    - node --experimental-strip-types --test tests/*.test.mjs
-
-orchestrator:
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "orchestrator/**/*"]
-  script:
-    - cd orchestrator
-    - node --experimental-strip-types --test *.test.mjs
-
-bots:
-  extends: .npm
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "bots/**/*"]
-  script:
-    - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends zip
-    - npm test
-
-usage:
-  extends: .npm
-  rules:
-    - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "usage/**/*", "orchestrator/**/*"]
-  script:
     - npm run build:collector
-    - git diff --exit-code -- server/remote/collector.bundle.js server/remote/collector.script.ts
+    - git diff --exit-code -- server/usage/remote/collector.bundle.cjs server/usage/remote/collector.script.ts
     - npm run check
+    - npm test
     - node --import tsx scripts/otherhours.test.ts
-    - node --import tsx --test ../.ci/form-routing.test.mjs
+    - node --import tsx --test scripts/suite.test.mjs ../.ci/form-routing.test.mjs
 
 polish:
   extends: .npm
@@ -169,7 +138,7 @@ polish:
     expire_in: 3 days
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "tools/**/*", "orchestrator/**/*", "usage/**/*", "client-tests/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "polish/**/*", "dispatch/**/*", "client-tests/**/*"]
   script:
     - npm run typecheck
     - apt-get update -qq && apt-get install -y --no-install-recommends chromium fonts-liberation
@@ -178,20 +147,22 @@ polish:
       node --input-type=module -e "const shell = await import('./server/headless-shell.ts'); await shell.installHeadlessShell(); if (!shell.headlessShell()) process.exit(1)"
     - npm test
     - npm ci --prefix ../client-tests --ignore-scripts --no-audit --no-fund
-    - npm ci --prefix ../usage --ignore-scripts --no-audit --no-fund
+    - npm ci --prefix ../dispatch --ignore-scripts --no-audit --no-fund
     - node --experimental-strip-types ../.ci/dispatch.visual.mjs
     - node --experimental-strip-types ../.ci/planner.visual.mjs
     - node --experimental-strip-types ../.ci/form.visual.mjs
     - node --experimental-strip-types ../.ci/handoff.visual.mjs
+    - node --experimental-strip-types ../.ci/suite.visual.mjs
 
 client-tests:
   extends: .npm
   rules:
     - if: '$CI_COMMIT_TAG'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "client-tests/**/*", "dispatch/**/*", "tools/**/*", "orchestrator/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "client-tests/**/*", "dispatch/**/*"]
   script:
+    - npm ci --prefix ../dispatch --ignore-scripts --no-audit --no-fund
     - ./node_modules/.bin/tsc -p ../.ci/tsconfig.plugins.json
-    - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs ../.ci/workflow.test.mjs
+    - node --experimental-strip-types --test ../.ci/dispatch.test.mjs ../.ci/planner.test.mjs ../.ci/workflow.test.mjs ../.ci/suite.test.mjs
 
 local-tools:
   rules:
@@ -208,16 +179,17 @@ install-check:
     - if: '$CI_COMMIT_TAG'
     # Check host contributions and the two plugins that install runtime dependencies.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes: ["*/paseo-plugin.json", "*/index.server.ts", "*/index.client.tsx", ".ci/install-check.py", "bots/package*.json", "polish/package*.json"]
+      changes: ["*/paseo-plugin.json", "*/index.server.ts", "*/index.client.tsx", ".ci/install-check.py", "dispatch/**/*", "polish/package*.json", ".ci/check-dispatch.mjs"]
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes: [".gitlab-ci.yml", ".ci/**/*"]
   script:
     - |
       set -eu
       target="$(mktemp -d)"
-      cp .ci/install-check.py "$target/"
+      cp .ci/install-check.py .ci/check-dispatch.mjs "$target/"
       cd "$target"
       mkdir runtime
+      mv check-dispatch.mjs runtime/
       chown -R node:node "$target"
       isolated() {
         runuser -u node -- env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$target" "$@"

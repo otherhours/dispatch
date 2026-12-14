@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, mountDispatch, mountHandoff, mountPlanner } from './dispatch.host.mjs'
 import { investigationDraft } from '../dispatch/client/queue.ts'
-import { suggestTask, taskLengthLimit } from '../orchestrator/shared/task-intent.ts'
-import { route } from '../orchestrator/server/router.ts'
+import { suggestTask, taskLengthLimit } from '../dispatch/shared/orchestrator/task-intent.ts'
+import { route } from '../dispatch/server/orchestrator/router.ts'
 
 const project = 'studio/atlas'
 const sha = 'a'.repeat(40)

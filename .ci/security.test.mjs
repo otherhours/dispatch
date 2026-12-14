@@ -8,10 +8,11 @@ import { checkBuild, checkInventory, checkLock, checkReport, fingerprint } from 
 
 test('only the two reviewed production installs can execute at plugin install time', () => {
   checkBuild('theme', {})
+  checkBuild('dispatch', { build: [['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund']] })
   checkBuild('polish', { build: [['npm', 'ci', '--omit=dev', '--ignore-scripts']] })
   assert.throws(() => checkBuild('polish', { build: [['npm', 'ci', '--omit=dev']] }))
   assert.throws(() => checkBuild('theme', { build: [['npm', 'test']] }))
-  assert.throws(() => checkBuild('bots', { build: [['npm', 'ci'], ['npm', 'test']] }))
+  assert.throws(() => checkBuild('dispatch', { build: [['npm', 'ci'], ['npm', 'test']] }))
 })
 
 test('registry and integrity checks cover nested lockfile entries', () => {
@@ -95,7 +96,7 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   write('gl-sast-report.json', report('sast'))
   write('gl-dependency-scanning-report.json', scan)
   assert.match(run().stderr, /Missing or unreadable JSON in sca-artifacts/)
-  for (const folder of ['bots', 'client-tests', 'polish', 'theme', 'tools', 'usage']) {
+  for (const folder of ['client-tests', 'dispatch', 'polish', 'theme']) {
     const path = join('sca-artifacts', folder)
     mkdirSync(join(cwd, path), { recursive: true })
     write(join(path, 'gl-sbom-npm-npm.cdx.json'), {

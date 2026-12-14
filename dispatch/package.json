@@ -1,0 +1,71 @@
+{
+  "name": "otherhours-dispatch",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.mjs tests/bots/*.test.mjs tests/tools/*.test.cjs tests/orchestrator/*.test.mjs",
+    "build:collector": "node scripts/build-collector.mjs",
+    "check:dashboard": "node --import tsx scripts/check-dashboard.ts",
+    "check:opencode": "node --import tsx scripts/check-opencode.ts",
+    "check:prefs": "node --import tsx scripts/check-prefs.ts",
+    "check:report": "node --import tsx scripts/check-report.ts",
+    "check:agy": "node --import tsx scripts/check-agy.ts",
+    "check:codebuddy": "node --import tsx scripts/check-codebuddy.ts",
+    "check:archive": "node --import tsx scripts/check-archive.ts",
+    "check:pricing": "node --import tsx scripts/check-pricing.ts",
+    "check:form": "node --import tsx scripts/check-form.ts",
+    "check": "npm run typecheck && npm run check:dashboard && npm run check:report && npm run check:prefs && npm run check:opencode && npm run check:agy && npm run check:codebuddy && npm run check:archive && npm run check:pricing && npm run check:form"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.19.1",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/html-to-text": "^9.0.4",
+    "@types/node": "22.20.2",
+    "@types/nodemailer": "^8.0.2",
+    "@types/proxy-from-env": "^1.0.4",
+    "@types/react": "~19.2.0",
+    "@types/yauzl": "3.4.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "typescript": "^5.9.3",
+    "ws": "^8.23.1",
+    "zod": "^4.4.3",
+    "tsx": "^4.23.15",
+    "esbuild": "^0.28.2"
+  },
+  "type": "module",
+  "dependencies": {
+    "@getpaseo/client": "0.19.1",
+    "@getpaseo/protocol": "0.19.1",
+    "@jest/diff-sequences": "30.5.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "html-to-text": "^10.0.1",
+    "imapflow": "^2.12.2",
+    "nodemailer": "^10.6.4",
+    "proxy-from-env": "^2.1.0",
+    "socks": "^2.8.11",
+    "undici": "^6.29.2",
+    "yaml": "^2.9.1",
+    "yauzl": "3.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "directory": "dispatch"
+  },
+  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/dispatch",
+  "bugs": {
+    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+  },
+  "overrides": {
+    "@react-native/dev-middleware": {
+      "open": "11.0.4"
+    },
+    "html-to-text": {
+      "htmlparser2": "12.0.0"
+    }
+  }
+}

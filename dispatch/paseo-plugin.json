@@ -1,6 +1,18 @@
 {
   "id": "otherhours-dispatch",
-  "name": "Otherhours · Dispatch",
-  "description": "A live agent queue, an on-demand GitLab briefing and handoffs you review before sending.",
-  "requirements": { "paseo": ">=0.20.3" }
+  "name": "Otherhours \u00b7 Dispatch",
+  "description": "Agent inbox, GitLab investigations, team planning and handoffs. Enable personal assistants and usage reports in Dispatch settings.",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ]
 }

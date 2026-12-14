@@ -6,6 +6,10 @@ Include the plugin folder, affected commit, Paseo version, platform, impact and 
 
 Treat plugins as trusted programs. Inspect build steps, installed dependencies, data retention and outbound destinations before enabling them. The README in each plugin directory describes its access. Review changes to permissions and providers again before upgrading.
 
+## Dispatch
+
+Each enabled module shares the daemon plugin process and its host access. Module switches control startup, with no separate sandbox per module. Treat all connected clients as trusted. Settings apply on reload. Assistants and Usage start disabled. Read the [migration guide](dispatch/#upgrade-and-rollback) before enabling them on an existing installation. Their data directories are reused. Old and new installations must never write to the same data concurrently.
+
 ## Optional local commands
 
 Run the [branch review](review/) and [Raycast](raycast/) commands from a trusted checkout with trusted Git configuration and CLI tools. Only configure worktrees you control. Raycast can display session counts and copy a review draft to the macOS clipboard. Clipboard history or sync can retain the draft. Keep project aliases and private paths out of the repository.
@@ -17,9 +21,9 @@ The review command has a local preflight. Its optional `--codex` mode requires a
 Merge requests in this project, default branch pipelines and release tags check every plugin manifest and lockfile, even when only one plugin changed. Scheduled default branch pipelines and tags also scan the Git history for secrets.
 
 - GitLab Advanced SAST checks changed code and its dependents in merge requests and performs a full scan on the default branch and release tags. Forks without Advanced SAST use GitLab's Semgrep analyzer.
-- GitLab dependency scanning checks all six npm lockfiles, including the shared `client-tests/` development dependencies. Each package must produce a CycloneDX inventory. Dispatch and Orchestrator have no npm dependencies. Forks without GitLab dependency scanning still run the npm checks.
+- GitLab dependency scanning checks all four npm lockfiles, including the shared `client-tests/` development dependencies. Each package must produce a CycloneDX inventory. The five integrated modules share the Dispatch dependency tree. Forks without GitLab dependency scanning still run the npm checks.
 - The pipeline blocks failed or incomplete scans, every secret finding, new High findings and all Critical or Unknown findings. Tags block **all** High findings, including existing ones. Maintainers can inspect the restricted reports in the scanner jobs. Artifacts have a seven-day expiration.
-- Before plugin tests, the policy checks published manifests, npm configuration, registry URLs and SHA-512 integrity fields. Only Bots and Chat Polish have approved install commands. Both disable lifecycle scripts.
+- Before plugin tests, the policy checks published manifests, npm configuration, registry URLs and SHA-512 integrity fields. Only Dispatch and Chat Polish have approved install commands. Both disable lifecycle scripts.
 - Each npm test job verifies package signatures and available provenance attestations. The npm audits block runtime advisories at Low and above and development advisories at High and above.
 
 ### Check a fix before merging

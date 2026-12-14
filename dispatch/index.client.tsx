@@ -1,36 +1,74 @@
-import { useAgents, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import { Text } from "react-native";
-import { DispatchScreen } from "./client/screen";
-import { sessionSignal } from "./client/queue";
-
-function DispatchLink({ host, theme, currentScreen, openScreen }: PluginSidebarItemProps) {
-  const waiting = useAgents({
-    hosts: [host.id],
-    where: agent => sessionSignal(agent)?.lane === "attention",
-  });
-  return (
-    <SidebarRow
-      icon="RadioTower"
-      label="Dispatch"
-      active={currentScreen?.screenId === "dispatch"}
-      onPress={() => openScreen({ screenId: "dispatch" })}
-      trailing={waiting.length ? (
-        <Text style={{ color: theme.colors.statusWarning, fontWeight: "700" }}>{waiting.length}</Text>
-      ) : undefined}
-    />
-  );
-}
+import type { PluginClientContext, PluginScreenProps, PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useEffect, useSyncExternalStore } from "react";
+import { moduleStatus } from "./shared/modules";
+import { Home, Pending, Settings } from "./client/suite";
+import inbox from "./client/inbox";
+import bots, { type AssistantViews } from "./client/bots/index";
+import tools from "./client/tools/index";
+import planner from "./client/orchestrator/index";
+import usage from "./client/usage/index";
 
 export default function contribute(client: PluginClientContext) {
-  const dispose = [
-    client.addScreen({ id: "dispatch", title: "Dispatch", Component: DispatchScreen }),
-    client.addSidebarHeaderItem({ id: "dispatch", title: "Dispatch", Component: DispatchLink }),
-    client.addCommandCenterItem({
-      id: "open-dispatch", title: "Open Dispatch", context: "global", icon: "RadioTower",
-      keywords: ["gitlab", "merge requests", "agent", "queue", "attention", "handoff"],
-      onSelect(context) { context.openScreen({ screenId: "dispatch" }); },
-    }),
+  type Page = "modules" | "bots" | "usage";
+  let page: Page = "modules";
+  function settings(next: Page) {
+    page = next;
+    client.openSettings("modules");
+  }
+  const assistants: AssistantViews = { openSettings: () => settings("bots") };
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
+  let closed = false;
+  let current: import("./shared/modules").ModuleStatus | null | undefined;
+  const latest = () => current;
+  function useSuite() {
+    const status = useSyncExternalStore(subscribe, latest, latest);
+    return status ? { status, settings, assistants } : status;
+  }
+  function Screen(props: PluginScreenProps) {
+    const suite = useSuite();
+    return suite ? <Home key={props.host.id} screen={props} suite={suite} /> :
+      <Pending surface={props} retry={suite === null ? load : undefined} />;
+  }
+  function Preferences(props: PluginSurfaceProps) {
+    const suite = useSuite();
+    useEffect(() => () => { page = "modules"; }, []);
+    return suite ? <Settings key={props.host.id} surface={props} suite={suite} initial={page} /> :
+      <Pending surface={props} retry={suite === null ? load : undefined} />;
+  }
+  const release = [
+    inbox(client, Screen),
+    client.addSettingsScreen({ id: "modules", title: "Dispatch settings", icon: "Settings", Component: Preferences }),
   ];
-  return () => { for (const cleanup of dispose.reverse()) cleanup(); };
+  function disposeFrom(offset: number) {
+    for (const remove of release.splice(offset).reverse()) {
+      try { remove(); } catch { /* Continue closing the remaining contributions. */ }
+    }
+  }
+  async function load() {
+    if (closed || current) return;
+    const start = release.length;
+    current = undefined;
+    listeners.forEach(notify => notify());
+    try {
+      const status = moduleStatus.output.parse(await client.rpc(moduleStatus, {}));
+      if (closed) return;
+      const flags = status.active;
+      if (flags.planner) release.push(planner(client, flags.usage));
+      if (flags.composer) release.push(tools(client));
+      if (flags.usage) release.push(usage(client));
+      if (flags.bots) release.push(bots(client, assistants));
+      current = status;
+    } catch {
+      if (closed) return;
+      disposeFrom(start);
+      current = null;
+    }
+    listeners.forEach(notify => notify());
+  }
+  void load();
+  return () => { closed = true; listeners.clear(); disposeFrom(0); };
 }

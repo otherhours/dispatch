@@ -131,7 +131,7 @@ function AgentDetails({ c, agent, navigation, number }: Styled & {
   );
 }
 
-function MergeCard({ c, review, copy }: Styled & { review: Review; copy: (text: string) => void }) {
+function MergeCard({ c, review, copy, plan }: Styled & { plan?: (text: string) => void; review: Review; copy: (text: string) => void }) {
   const { project, item, signal, dependentIds } = review;
   const ref = `${project}!${item.iid}`;
   const toast = useToast();
@@ -174,6 +174,8 @@ function MergeCard({ c, review, copy }: Styled & { review: Review; copy: (text: 
           onPress={() => open(mrLink(project, item.iid))} />
         <Action c={c} label="Copy handoff" name={`Copy handoff for ${ref}`} icon="Copy"
           onPress={() => copy(handoff(review))} />
+        {plan && <Action c={c} label="Plan review" name={'Plan review for ' + ref} icon="Users"
+          onPress={() => plan(handoff(review))} />}
         {item.pipelineId && (
           <Action c={c} label="Pipeline" name={`Pipeline for ${ref}`} icon="Workflow"
             onPress={() => open(`https://gitlab.com/${project}/-/pipelines/${item.pipelineId}`)} />
@@ -207,8 +209,12 @@ function MergeCard({ c, review, copy }: Styled & { review: Review; copy: (text: 
             ))}
           {!result.issue && result.truncated && <Muted c={c}>More failed jobs are available in GitLab.</Muted>}
           {result.issue !== "stale" && result.issue !== "busy" && (
+            <>
+            {plan && <Action c={c} primary label="Plan investigation" name={'Plan investigation for ' + ref} icon="Users"
+              onPress={() => plan(investigationDraft(review, result))} />}
             <Action c={c} label="Copy investigation" name={`Copy investigation for ${ref}`} icon="Copy"
               onPress={() => copy(investigationDraft(review, result))} />
+            </>
           )}
         </View>
       )}
@@ -265,12 +271,13 @@ function FilterBar({ c, counts, compact, filter, onSelect }: Styled & {
   );
 }
 
-export function DispatchScreen(props: PluginScreenProps) {
+type InboxProps = PluginScreenProps & { gitlab?: boolean; plan?: (text: string) => void };
+export function DispatchScreen(props: InboxProps) {
   // Host navigation can reuse a screen. Never reuse a previous host's GitLab data.
   return <Board key={props.host.id} {...props} />;
 }
 
-function Board({ host, theme, navigation, layout }: PluginScreenProps) {
+function Board({ host, theme, navigation, layout, gitlab = true, plan }: InboxProps) {
   const c = theme.colors;
   const toast = useToast();
   const check = useRpc(dispatchRpc);
@@ -384,7 +391,7 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
               <Action c={c} label="More agents" icon="ChevronDown" onPress={() => setAgentLimit(visibleAgents + 10)} />
             )}
           </Section>
-          <Section c={c} compact={compact} title="Merge requests" icon="GitPullRequest" note={note}
+          {gitlab && <Section c={c} compact={compact} title="Merge requests" icon="GitPullRequest" note={note}
             action={<Action c={c} primary={unchecked} label={gitLabel} disabled={loading}
               icon="RefreshCw" onPress={refresh} />}>
             {failed && <Panel c={c}><Muted c={c}>Could not load GitLab. Check the daemon and refresh.</Muted></Panel>}
@@ -408,10 +415,10 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
                 ? "No open requests in the projects checked." : "No merge requests in this view."}</Muted></Panel>
             )}
             {reviews.slice(0, mrLimit).map(review => (
-              <MergeCard key={generation + ":" + review.project + "!" + review.item.iid} c={c} review={review} copy={copy} />
+              <MergeCard key={generation + ":" + review.project + "!" + review.item.iid} c={c} review={review} copy={copy} plan={plan} />
             ))}
             {reviews.length > mrLimit && <Action c={c} label="More requests" icon="ChevronDown" onPress={() => setMrLimit(n => n + 10)} />}
-          </Section>
+          </Section>}
         </View>
       </View>
     </ScrollView>

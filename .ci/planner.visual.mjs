@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mountPlanner } from './dispatch.host.mjs'
 import { checkPreviews, previewFrame } from './preview-browser.mjs'
-import { route } from '../orchestrator/server/router.ts'
+import { route } from '../dispatch/server/orchestrator/router.ts'
 
 const catalog = [{ provider: 'codex', status: 'ready', modes: [{ id: 'auto' }], models: [
   { id: 'gpt-6-sol', contextWindowMaxTokens: 128000 }, { id: 'gpt-6-astra', contextWindowMaxTokens: 128000 },

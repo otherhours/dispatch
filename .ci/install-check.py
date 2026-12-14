@@ -15,11 +15,7 @@ remote, ref = sys.argv[1:]
 plugins = {
     'dispatch': 'otherhours-dispatch',
     'theme': 'otherhours-theme',
-    'tools': 'otherhours-tools',
-    'orchestrator': 'otherhours-router',
-    'usage': 'agent-usage-plugin',
     'polish': 'paseo-chat-polish',
-    'bots': 'personal-assistants',
 }
 
 
@@ -81,8 +77,15 @@ def exercise(home):
             check(ident, False)
             plugin('enable', ident)
             check(ident, True)
+            if folder == 'dispatch':
+                # Exercise the real settings RPC, then start opt-in modules in this disposable home only.
+                subprocess.run(['node', work / 'runtime/check-dispatch.mjs', 'save'],
+                               cwd=home, env=env, check=True, timeout=45)
             plugin('reload', ident)
             check(ident, True)
+            if folder == 'dispatch':
+                subprocess.run(['node', work / 'runtime/check-dispatch.mjs', 'verify'],
+                               cwd=home, env=env, check=True, timeout=45)
             print(f'Loaded {folder}', flush=True)
         # Exercise the collection on the same daemon before removing in reverse order.
         for ident in plugins.values():

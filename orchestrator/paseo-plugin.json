@@ -1,7 +1,0 @@
-{
-  "id": "otherhours-router",
-  "name": "Otherhours · Orchestrator",
-  "requirements": {
-    "paseo": ">=0.20.3"
-  }
-}

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
-import { exportEvidence, formSchema } from '../usage/shared/form.ts'
-import { route } from '../orchestrator/server/router.ts'
+import { exportEvidence, formSchema } from '../dispatch/shared/usage/form.ts'
+import { route } from '../dispatch/server/orchestrator/router.ts'
 
 const now = Date.parse('2026-10-01T12:00:00.000Z')
 const task = { intent: 'change', complexity: 'standard' }

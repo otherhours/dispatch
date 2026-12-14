@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
 const load = createRequire(new URL('../client-tests/package.json', import.meta.url))
+const local = createRequire(new URL('../dispatch/package.json', import.meta.url))
 const { JSDOM } = load('jsdom')
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true })
 // jsdom has no layout engine. Exercise both widths through Paseo's compact flag.
@@ -23,12 +24,13 @@ const { PluginClientStateProvider, PluginRpcProvider, createEntityRefs } = load(
 const native = load('react-native-web')
 function bundle(folder) {
   return load('esbuild').buildSync({
-    entryPoints: [fileURLToPath(new URL(`../${folder}/index.client.tsx`, import.meta.url))],
-    bundle: true, write: false, packages: 'external', format: 'cjs', jsx: 'automatic',
+    entryPoints: [fileURLToPath(new URL(folder === 'suite' ? '../dispatch/index.client.tsx' : '../dispatch/client/' + (folder === 'dispatch' ? 'inbox.tsx' : folder + '/index.tsx'), import.meta.url))],
+    bundle: true, write: false, external: ['react', 'react-native', '@getpaseo/plugin', 'zod', '@jest/diff-sequences', 'yaml', '@getpaseo/protocol'], format: 'cjs', jsx: 'automatic',
   }).outputFiles[0].text
 }
 const dispatch = bundle('dispatch')
-let planner, tools
+let planner, tools, suite
+export const mountSuite = options => mount(suite ??= bundle('suite'), options)
 
 const colors = {
   surface0: '#0D1916', surface1: '#14251F', surface2: '#1D312A', border: '#3A5449',
@@ -41,7 +43,7 @@ export const mountPlanner = options => mount(planner ??= bundle('orchestrator'),
 
 export const mountHandoff = options => mount(tools ??= bundle('tools'), options)
 
-async function mount(code, { composer, agentId, agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
+async function mount(code, { status, preferences, composer, agentId, agents = [], reply, compact = false, theme = { colors }, sidebar = false } = {}) {
   const copied = [], urls = [], opened = [], calls = [], toasts = [], screens = []
   const openScreen = ({ screenId }) => screens.push(screenId)
   const toast = { show: message => toasts.push(message), error: message => toasts.push(message) }
@@ -52,6 +54,7 @@ async function mount(code, { composer, agentId, agents = [], reply, compact = fa
     '@getpaseo/plugin/client': {
       ...load('@getpaseo/plugin/client'),
       useComposer: () => composer,
+      ...(preferences && { useSettings: () => preferences }),
       async openExternalUrl(url) { urls.push(url) },
     },
     '@getpaseo/plugin/client/ui': {
@@ -62,17 +65,32 @@ async function mount(code, { composer, agentId, agents = [], reply, compact = fa
       async copyText(text) { copied.push(text) },
     },
   }
+  if (status) {
+    modules['@getpaseo/plugin/client/react-native'] = { ...native, Icon: modules['@getpaseo/plugin/client/ui'].Icon }
+    for (const name of ['@jest/diff-sequences', 'yaml', '@getpaseo/protocol/schedule/cron-expression']) modules[name] = local(name)
+
+  }
   const module = {}
   runInNewContext(code, {
-    module, URL, setTimeout, clearTimeout, setInterval, clearInterval,
+    module, URL, console, TextEncoder, TextDecoder, setTimeout, clearTimeout, setInterval, clearInterval,
     require(name) { assert.ok(Object.hasOwn(modules, name), name); return modules[name] },
   })
   const registry = {}
   const register = key => contribution => {
-    registry[key] = contribution
-    return () => { delete registry[key] }
+    const slot = status && contribution.id !== 'dispatch' ? key + ':' + (contribution.id || contribution.kind) : key
+    assert.ok(!status || !registry[slot], 'Duplicate ' + slot)
+    registry[slot] = contribution
+    return () => { delete registry[slot] }
   }
   const dispose = module.exports.default({
+    ...(status && {
+      async rpc(contract) { assert.equal(contract.name, 'dispatch.modules'); return status },
+      openSettings(id) { screens.push(id) }, openScreen,
+      addSettingsScreen: register('settings'), addSidebarFooterItem: register('footer'),
+      addTimelineRenderer: register('renderer'), addTimelineTransformer: register('transformer'),
+      addAttachmentSource: register('attachment'), subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+      paseo: { hosts: { list: async () => ({ self: { serverId: 'desk' }, hosts: [] }) } },
+    }),
     addAgentPanel: register('panel'), addComposerItem: register('composer'), addScreen: register('screen'), addCommandCenterItem: register('command'), addSidebarHeaderItem: register('sidebar'),
   })
 
@@ -119,7 +137,7 @@ async function mount(code, { composer, agentId, agents = [], reply, compact = fa
     activeHost = hostId
     const props = { theme, layout: { platform: 'web', compact }, host: { id: hostId, label: hostId } }
     const panel = selected ? { workspaceId: 'ws-' + selected, params: { agentId: selected } } : { params: {} }
-    const screen = h((selected ? registry.panel : registry.screen).Component, {
+    const screen = h((selected === '@settings' ? registry['settings:modules'] : selected ? registry.panel : registry.screen).Component, {
       ...props, ...panel, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
     })
     const header = sidebar && h(registry.sidebar.Component, { ...props, openScreen, currentScreen: null })
