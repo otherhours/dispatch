@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import dispatch from '../dispatch/package.json' with { type: 'json' }
 import { mountSuite } from './dispatch.host.mjs'
 import { route } from '../dispatch/server/orchestrator/router.ts'
 
@@ -66,6 +67,7 @@ test('when all modules are off, only the inbox and settings remain and no integr
   assert.deepEqual(app.screens, ['modules'])
   await app.render('desk', '@settings')
   assert.ok(app.control('Save modules'))
+  assert.ok(app.text().includes('Dispatch v' + dispatch.version))
   assert.match(app.text(), /paseo plugin reload otherhours-dispatch/)
   assert.deepEqual(app.calls, [])
 })

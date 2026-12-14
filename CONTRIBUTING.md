@@ -22,10 +22,25 @@ The plugin entry points register the host inbox and optional modules. Keep runti
 
 Keep the adapted modules' upstream records in [bots](bots/), [usage](usage/) and [polish](polish/). Preserve licenses and record upstream changes in the affected UPSTREAM.json. The collector bundle and embedded script must match a clean rebuild.
 
+## Plugin versions
+
+GitLab squashes each MR into one commit using its title. Write a Conventional Commit title. Use `feat(dispatch): add inbox filters` for a minor release, `fix(theme): improve contrast` or `perf: speed up loading` for a patch, and `feat!: replace the settings format` for a major release. Use `docs`, `test`, `chore`, `style`, `refactor`, `build`, `ci` or `revert` for non-runtime work. For a runtime revert, use `fix` or mark a breaking change. Avoid skip directives.
+
+On a feature branch with current tags and `origin/main`, use Node 26.13+ for the release tooling. Run the following from the repository root, substituting your MR title.
+
+~~~sh
+npm ci --prefix release --ignore-scripts
+npm run prepare-release --prefix release -- 'feat(dispatch): add inbox filters'
+~~~
+
+Review and commit the generated package and lockfile versions with your work. The command also updates the bundled version in `dispatch/shared/version.ts` and drafts a Dispatch changelog entry. Check it before committing. If you change the title, rerun the command and rerun the MR pipeline. CI verifies the proposed versions. The title applies to every plugin whose client, server, shared code, entry points, manifest or npm files change. Split unrelated changes when they need different bumps. Tests and docs alone do not publish a plugin.
+
+The release job uses semantic-release core for commit analysis and notes. Each plugin starts at its package version in `acb70da` until it has a matching tag. The highest change since its latest reachable tag wins. The package versions are independent of Paseo compatibility requirements and historical collection tags.
+
 ## Checks and releases
 
 The [shared pipeline](.gitlab-ci.yml) tests changed folders and runs the [security checks](SECURITY.md#pipeline-checks). Shared CI changes and release tags run the full suite. Install checks use a disposable daemon. They test Dispatch defaults, enable all modules through Paseo settings, reload and verify all three plugins together before removal. Contributors should use their own fork pipelines.
 
 The Chat Polish job uses its pinned browser to check synthetic React Native Web previews at phone and desktop widths. PNG artifacts expire in three days. Test on an actual Paseo host before releasing. The shared client tests use jsdom. The development dependency overrides keep middleware and the fetch fallback compatible with the supported Node runtime. Recheck overrides on upgrades. Keep Raycast entry points executable.
 
-Keep main protected. Release from a green main commit with a protected version tag and verify the tag pipeline. Update installation examples and test the documented upgrade and rollback steps before publishing.
+Keep main protected and fast-forward only. After a merge, the protected main push pipeline runs the full tag checks, then serializes publication. GitLab creates a release and protected tag at the tested commit through the Releases API using the job token. No npm publish, persistent token or push to main is needed. Keep `dispatch-v*`, `polish-v*` and `theme-v*` restricted to Maintainers. A newer main pipeline takes over pending changes. Retrying the job fetches the tags again and skips already tagged versions. Verify the release and installation from the resulting tag.

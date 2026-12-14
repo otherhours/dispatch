@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
 const npmPlugins = ['dispatch', 'polish', 'theme']
-const packages = [...npmPlugins, 'client-tests'].sort()
+const packages = [...npmPlugins, 'client-tests', 'release'].sort()
 const installs = new Map([
   ['dispatch', [['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund']]],
   ['polish', [['npm', 'ci', '--omit=dev', '--ignore-scripts']]],
@@ -100,7 +100,7 @@ export function checkInventory(folder, sbom) {
 
 function reports() {
   checkReport('secret_detection', json('gl-secret-detection-report.json'))
-  const known = process.env.CI_COMMIT_TAG ? {} : json('.ci/security-baseline.json')
+  const known = process.env.CI_COMMIT_TAG || process.env.PLUGIN_RELEASE === 'true' ? {} : json('.ci/security-baseline.json')
   checkReport('sast', json('gl-sast-report.json'), known.sast)
   if (process.env.FORK_WITHOUT_DS === 'true' && process.env.CI_PROJECT_PATH !== 'otherhours/paseo-plugins') return
   for (const folder of packages) {

@@ -85,8 +85,8 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   const cwd = mkdtempSync(join(tmpdir(), 'paseo-gate-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const write = (file, data) => writeFileSync(join(cwd, file), JSON.stringify(data))
-  const run = (tag = '') => spawnSync(process.execPath, [join(import.meta.dirname, 'security.mjs'), 'reports'], {
-    cwd, encoding: 'utf8', env: { CI_PROJECT_PATH: 'otherhours/paseo-plugins', CI_COMMIT_TAG: tag },
+  const run = (tag = '', publish = '') => spawnSync(process.execPath, [join(import.meta.dirname, 'security.mjs'), 'reports'], {
+    cwd, encoding: 'utf8', env: { CI_PROJECT_PATH: 'otherhours/paseo-plugins', CI_COMMIT_TAG: tag, PLUGIN_RELEASE: publish },
   })
   mkdirSync(join(cwd, '.ci'))
   const type = 'dependency_scanning'
@@ -96,7 +96,7 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   write('gl-sast-report.json', report('sast'))
   write('gl-dependency-scanning-report.json', scan)
   assert.match(run().stderr, /Missing or unreadable JSON in sca-artifacts/)
-  for (const folder of ['client-tests', 'dispatch', 'polish', 'theme']) {
+  for (const folder of ['client-tests', 'dispatch', 'polish', 'release', 'theme']) {
     const path = join('sca-artifacts', folder)
     mkdirSync(join(cwd, path), { recursive: true })
     write(join(path, 'gl-sbom-npm-npm.cdx.json'), {
@@ -105,6 +105,7 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   }
   assert.equal(run().status, 0)
   assert.match(run('v1').stderr, /Review the restricted dependency_scanning report/)
+  assert.match(run('', 'true').stderr, /Review the restricted dependency_scanning report/)
   const medium = report(type, 'Medium')
   medium.vulnerabilities[0].description = 'PRIVATE_REPORT_DETAIL'
   write('gl-dependency-scanning-report.json', medium)

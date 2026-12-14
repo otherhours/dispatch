@@ -1,0 +1,16 @@
+{
+  "name": "otherhours-plugin-releases",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-release": "node release.mjs prepare",
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "@semantic-release/commit-analyzer": "14.0.0",
+    "@semantic-release/core": "1.0.0",
+    "@semantic-release/release-notes-generator": "15.0.1",
+    "semver": "7.8.6"
+  }
+}
