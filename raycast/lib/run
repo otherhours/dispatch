@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+
+# Raycast has a minimal PATH. Avoid shell startup files, relative paths,
+# inherited Node hooks and remote Paseo targets.
+export PATH="$HOME/.local/share/mise/installs/node/22/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Applications/Paseo.app/Contents/Resources/bin"
+if ! command -v node >/dev/null 2>&1; then
+  echo 'Install Node 22.18+ to run Paseo commands.'
+  exit 1
+fi
+exec /usr/bin/env -i HOME="$HOME" PATH="$PATH" LANG=en_US.UTF-8 node "$(/usr/bin/dirname "$0")/command.mjs" "$@"
