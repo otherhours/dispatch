@@ -24,7 +24,7 @@ function response(nodes = [row], hasNextPage = false, fullPath = project) {
 }
 
 async function load(body) {
-  const read = createDispatch(async () => [project], async () => body);
+  const { snapshot: read } = createDispatch(async () => [project], async () => body);
   const { projects, checkedAt } = await read();
   assert.equal(new Date(checkedAt).toISOString(), checkedAt);
   return projects[0];
@@ -60,7 +60,7 @@ test("the optional file is confined to the daemon home and invalid configuration
   assert.deepEqual(await read({ PASEO_DISPATCH_PROJECTS: "" }), []);
   assert.deepEqual(await read({ PASEO_DISPATCH_PROJECTS: "other/project" }), ["other/project"]);
   let calls = 0;
-  const snapshot = createDispatch(read, async () => { calls++; return response(); });
+  const { snapshot } = createDispatch(read, async () => { calls++; return response(); });
   for (const invalid of ["not-json", "{}", '["sensitive/project",false]', " ".repeat(4097)]) {
     await writeFile(path, invalid);
     assert.deepEqual((await snapshot()).projects, [
@@ -169,7 +169,7 @@ test("concurrent clients share one bounded refresh, preserve order, and do not c
   let active = 0;
   let peak = 0;
   let calls = 0;
-  const snapshot = createDispatch(async () => names, async name => {
+  const { snapshot } = createDispatch(async () => names, async name => {
     active++;
     calls++;
     peak = Math.max(peak, active);
@@ -196,7 +196,7 @@ test("disposing Dispatch cancels in-flight checks and never starts queued projec
   const lifetime = new AbortController();
   const started = Promise.withResolvers();
   const calls = [];
-  const check = createDispatch(async () => ["g/a", "g/b", "g/c"], (name, signal) => {
+  const { snapshot: check } = createDispatch(async () => ["g/a", "g/b", "g/c"], (name, signal) => {
     calls.push(name);
     if (calls.length === 2) started.resolve();
     return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
@@ -209,4 +209,165 @@ test("disposing Dispatch cancels in-flight checks and never starts queued projec
   await assert.rejects(second, { name: "AbortError" });
   await assert.rejects(check(), { name: "AbortError" });
   assert.deepEqual(calls, ["g/a", "g/b"]);
+});
+
+const failedPipeline = { ...pipeline, status: "FAILED" };
+const failedMR = { ...row, headPipeline: failedPipeline, state: "opened" };
+const target = { projectIndex: 0, expectedProject: project, sha, iid: 45, pipelineId: 123 };
+const job = {
+  id: "gid://gitlab/Ci::Build/765", name: "test", stage: { name: "verify" }, status: "FAILED",
+  allowFailure: false, retried: false, exitCode: 2, project: projectRef, pipeline: { id: failedPipeline.id },
+};
+
+function details(nodes = [job]) {
+  return { data: { project: {
+    ...projectRef,
+    mergeRequest: structuredClone(failedMR),
+    pipeline: { ...failedPipeline, jobs: { pageInfo: { hasNextPage: false }, nodes } },
+  } } };
+}
+
+function investigation(body, config = async () => [project], mr = failedMR) {
+  const calls = [];
+  const inbox = createDispatch(config, async (name, signal, lookup) => {
+    if (!lookup) return response([mr]);
+    calls.push({ name, lookup });
+    if (typeof body === "function") return body(signal);
+    return JSON.stringify(body);
+  });
+  return { ...inbox, calls };
+}
+
+test("job checks are opt-in and require a host-issued failed pipeline and a live project grant", async () => {
+  let paths = [project];
+  const { snapshot, failures, calls } = investigation(details(), async () => paths);
+  assert.equal((await failures(target)).issue, "stale");
+  await snapshot();
+  for (const change of [
+    { projectIndex: 1 }, { expectedProject: "fork/app" }, { expectedProject: "--host/other" },
+    { iid: 1 }, { pipelineId: 456 }, { sha: "f".repeat(40) },
+  ]) assert.equal((await failures({ ...target, ...change })).issue, "stale");
+  paths = ["other/app", project];
+  assert.equal((await failures(target)).issue, "stale");
+  paths = [];
+  await snapshot();
+  paths = [project];
+  assert.equal((await failures(target)).issue, "stale");
+  assert.deepEqual(calls, []);
+  await snapshot();
+  assert.equal((await failures(target)).issue, null);
+  assert.deepEqual(calls, [{ name: project, lookup: target }]);
+  assert.notEqual(calls[0].lookup, target);
+  for (const change of [
+    { status: "SUCCESS" }, { project: { fullPath: "fork/app" } }, { sha: "e".repeat(40) },
+  ]) {
+    const check = investigation(details(), undefined, {
+      ...failedMR, headPipeline: { ...failedPipeline, ...change },
+    });
+    await check.snapshot();
+    assert.equal((await check.failures(target)).issue, "stale");
+    assert.equal(check.calls.length, 0);
+  }
+});
+
+test("failed jobs are bounded and display-only, blocking jobs sort first", async () => {
+  const body = details([
+    { ...job, id: "gid://gitlab/Ci::Bridge/4", allowFailure: true, exitCode: null,
+      name: "glpat-" + "x".repeat(15), stage: null },
+    { ...job, name: "\u202Everify\n" + "a".repeat(150), stage: { name: "test\n" + "b".repeat(100) },
+      failureMessage: "SENSITIVE", trace: "SENSITIVE", webUrl: "https://SENSITIVE" },
+  ]);
+  body.data.project.pipeline.jobs.pageInfo.hasNextPage = true;
+  const app = investigation(body);
+  await app.snapshot();
+  const result = await app.failures(target);
+  assert.deepEqual(result, { issue: null, truncated: true, jobs: [
+    { id: 765, name: "verify " + "a".repeat(93), stage: "test " + "b".repeat(43), allowed: false, exitCode: 2 },
+    { id: 4, name: "[redacted]", stage: "", allowed: true },
+  ] });
+  const empty = investigation(details([]));
+  await empty.snapshot();
+  assert.deepEqual(await empty.failures(target), { issue: null, truncated: false, jobs: [] });
+});
+
+test("a moved MR, changed pipeline or foreign SHA never returns obsolete jobs", async () => {
+  for (const change of [
+    { iid: "99" }, { state: "closed" }, { targetProject: null }, { diffHeadSha: "b".repeat(40) },
+    { headPipeline: null }, { headPipeline: pipeline },
+    { headPipeline: { ...failedPipeline, id: "gid://gitlab/Ci::Pipeline/99" } },
+    { headPipeline: { ...failedPipeline, project: { fullPath: "fork/app" } } },
+    { headPipeline: { ...failedPipeline, sha: "a".repeat(41) } },
+  ]) {
+    const body = details();
+    Object.assign(body.data.project.mergeRequest, change);
+    const app = investigation(body);
+    await app.snapshot();
+    assert.deepEqual(await app.failures(target), { issue: "stale", jobs: [], truncated: false });
+  }
+  for (const change of [{ status: "RUNNING" }, { id: "123" }, { project: null }, { sha: "b".repeat(40) }]) {
+    const body = details();
+    Object.assign(body.data.project.pipeline, change);
+    const app = investigation(body);
+    await app.snapshot();
+    assert.equal((await app.failures(target)).issue, "stale");
+  }
+});
+
+test("malformed, unauthorized and retried jobs fail closed without exposing raw data", async () => {
+  const changes = [
+    { id: "gid://gitlab/Ci::Pipeline/10" }, { id: "gid://gitlab/Ci::Build/1?token=SENSITIVE" },
+    { id: "gid://gitlab/Ci::Build/9007199254740993" }, { id: "gid://gitlab/Ci::Build/0" },
+    { project: { fullPath: "fork/app" } }, { pipeline: { id: "gid://gitlab/Ci::Pipeline/200" } },
+    { status: "SUCCESS" }, { retried: true }, { retried: null }, { allowFailure: "false" }, { name: null },
+  ];
+  for (const body of [
+    ...changes.map(change => details([{ ...job, ...change }])), details([job, job]),
+    details(Array.from({ length: 6 }, (_, i) => ({ ...job, id: "gid://gitlab/Ci::Build/" + (i + 1) }))),
+    { ...details(), errors: [{ message: "SENSITIVE" }] }, () => "SENSITIVE", () => { throw new Error("SENSITIVE"); },
+  ]) {
+    const app = investigation(body);
+    await app.snapshot();
+    assert.deepEqual(await app.failures(target), { issue: "unavailable", jobs: [], truncated: false });
+  }
+});
+
+test("one investigation at a time, duplicate reads shared, refreshed or revoked grants invalidate late replies", async () => {
+  for (const revoke of [false, true]) {
+    const wait = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    let paths = [project];
+    const app = createDispatch(async () => paths, async (_p, _signal, lookup) => {
+      if (!lookup) return response([failedMR, { ...failedMR, iid: "46" }]);
+      started.resolve();
+      return wait.promise;
+    });
+    await app.snapshot();
+    const first = app.failures(target);
+    const repeat = app.failures({ ...target });
+    await started.promise;
+    assert.equal((await app.failures({ ...target, iid: 46 })).issue, "busy");
+    if (revoke) paths = [];
+    const refresh = revoke ? undefined : app.snapshot();
+    wait.resolve(JSON.stringify(details()));
+    const a = await first;
+    assert.equal(a.issue, "stale");
+    assert.equal(a, await repeat);
+    await refresh;
+  }
+});
+
+test("disposing Dispatch aborts the outstanding job check and permits no further reads", async () => {
+  const lifetime = new AbortController();
+  const started = Promise.withResolvers();
+  const app = createDispatch(async () => [project], async (_p, signal, lookup) => {
+    if (!lookup) return response([failedMR]);
+    started.resolve();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  }, lifetime.signal);
+  await app.snapshot();
+  const pending = app.failures(target);
+  await started.promise;
+  lifetime.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  await assert.rejects(app.failures(target), { name: "AbortError" });
 });

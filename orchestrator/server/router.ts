@@ -1,4 +1,5 @@
 // Deliberately pure. No agent creation, content logging, shell or network.
+import { budgetAgeMs } from "../shared/budget.ts";
 import { scorecard } from "./evidence.ts";
 import {
   draftModelId, maxRepairRounds, modelId, suggestionIds, type complexities, type intents,
@@ -79,7 +80,7 @@ export function remaining(provider: string, model: string, limits: Quota[], now:
   for (const w of limits) {
     if (w.provider !== provider || (w.model && w.model !== model) || w.stale) continue;
     const age = now - Date.parse(w.fetchedAt);
-    if (!Number.isFinite(age) || age < -60000 || age > 15 * 60000) continue;
+    if (!Number.isFinite(age) || age < -60000 || age >= budgetAgeMs) continue;
     if (w.resetsAt && !(Date.parse(w.resetsAt) > now)) continue;
     if (Number.isFinite(w.remainingPct) && w.remainingPct >= 0 && w.remainingPct <= 100)
       values.push(w.remainingPct);

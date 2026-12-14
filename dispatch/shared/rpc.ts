@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import type { DispatchSnapshot } from "./types";
+import { validProject } from "./project";
+import { maxFailedJobs, type DispatchSnapshot, type FailureRequest, type FailureResult } from "./types";
 
 const item = z.object({
   iid: z.number().int().positive(),
@@ -31,4 +32,26 @@ export const dispatchRpc = defineRpc({
   name: "dispatch.snapshot",
   input: z.object({}).strict(),
   output: snapshot,
+});
+
+export const failuresRpc = defineRpc({
+  name: "dispatch.failures",
+  input: z.object({
+    projectIndex: z.number().int().min(0).max(5),
+    expectedProject: z.string().max(255).refine(validProject),
+    iid: z.number().int().positive(),
+    pipelineId: z.number().int().positive(),
+    sha: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+  }).strict() satisfies z.ZodType<FailureRequest>,
+  output: z.object({
+    issue: z.enum(["stale", "unavailable", "busy"]).nullable(),
+    truncated: z.boolean(),
+    jobs: z.array(z.object({
+      id: z.number().int().positive(),
+      name: z.string().max(100),
+      stage: z.string().max(48),
+      allowed: z.boolean(),
+      exitCode: z.number().int().min(-2147483648).max(2147483647).optional(),
+    })).max(maxFailedJobs),
+  }) satisfies z.ZodType<FailureResult>,
 });

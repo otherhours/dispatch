@@ -24,3 +24,27 @@ export type DispatchSnapshot = {
   checkedAt: string;
   projects: ProjectSnapshot[];
 };
+
+export type FailureRequest = {
+  projectIndex: number;
+  expectedProject: string;
+  iid: number;
+  pipelineId: number;
+  sha: string;
+};
+
+export type FailedJob = {
+  id: number;
+  name: string;
+  stage: string;
+  allowed: boolean;
+  exitCode?: number;
+};
+
+export const maxFailedJobs = 5;
+
+export type FailureResult = {
+  issue: "stale" | "unavailable" | "busy" | null;
+  truncated: boolean;
+  jobs: FailedJob[];
+};

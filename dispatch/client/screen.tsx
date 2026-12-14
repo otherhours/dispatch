@@ -6,10 +6,10 @@ import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { display } from "../shared/display";
-import { dispatchRpc } from "../shared/rpc";
-import type { DispatchSnapshot, ProjectSnapshot } from "../shared/types";
+import { dispatchRpc, failuresRpc } from "../shared/rpc";
+import type { DispatchSnapshot, FailureResult, ProjectSnapshot } from "../shared/types";
 import {
-  briefing, buildReviews, handoff, labels, lanes, mrLink, sessionSignal,
+  briefing, buildReviews, failureTarget, handoff, investigationDraft, jobLink, labels, lanes, mrLink, sessionSignal,
   type Counts, type Lane, type Review,
 } from "./queue";
 
@@ -135,6 +135,20 @@ function MergeCard({ c, review, copy }: Styled & { review: Review; copy: (text: 
   const { project, item, signal, dependentIds } = review;
   const ref = `${project}!${item.iid}`;
   const toast = useToast();
+  const inspect = useRpc(failuresRpc);
+  const target = failureTarget(review);
+  const pending = useRef(false);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<FailureResult | null>(null);
+  async function investigate() {
+    if (!target || pending.current) return;
+    pending.current = true;
+    setChecking(true);
+    setResult(null);
+    try { setResult(await inspect(target)); }
+    catch { setResult({ issue: "unavailable", jobs: [], truncated: false }); }
+    finally { pending.current = false; setChecking(false); }
+  }
   async function open(link: string) {
     try { await openExternalUrl(link); }
     catch { toast.error("Could not open GitLab on this device."); }
@@ -164,7 +178,40 @@ function MergeCard({ c, review, copy }: Styled & { review: Review; copy: (text: 
           <Action c={c} label="Pipeline" name={`Pipeline for ${ref}`} icon="Workflow"
             onPress={() => open(`https://gitlab.com/${project}/-/pipelines/${item.pipelineId}`)} />
         )}
+        {target && (result && !result.issue ? (
+          <Action c={c} label="Hide jobs" name={`Hide jobs for ${ref}`} icon="ChevronUp"
+            onPress={() => setResult(null)} />
+        ) : (
+          <Action c={c} primary label={checking ? "Checking…" : "Investigate CI"} name={`Investigate CI for ${ref}`}
+            icon="Workflow" disabled={checking || result?.issue === "stale"} onPress={investigate} />
+        ))}
       </View>
+      {item.pipeline === "failed" && !target &&
+        <Muted c={c}>Open the MR to inspect this pipeline. Dispatch could not verify it in this project.</Muted>}
+      {target && result && (
+        <View style={{ gap: 9, paddingTop: 12, borderTopWidth: 1, borderColor: c.border }}>
+          {result.issue === "stale" ? <Muted c={c}>The MR, pipeline or project list changed. Refresh GitLab.</Muted>
+            : result.issue === "busy" ? <Muted c={c}>Another job check is running. Try again when it finishes.</Muted>
+            : result.issue === "unavailable" ? <Muted c={c}>Job details unavailable. Check pipeline access in GitLab.</Muted>
+            : !result.jobs.length ? <Muted c={c}>No failed jobs visible. Check the pipeline in GitLab.</Muted>
+            : result.jobs.map(job => (
+              <View key={job.id} style={{ gap: 5 }}>
+                <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 14, fontWeight: "600" }}>
+                  {display(job.name, 100)}
+                </Text>
+                <Muted c={c}>{[display(job.stage, 48), job.allowed ? "Allowed failure" : "Failed",
+                  job.exitCode !== undefined && `Exit ${job.exitCode}`].filter(Boolean).join(" · ")}</Muted>
+                <Action c={c} label={`Job #${job.id}`} name={`Open job ${job.id} for ${ref}`} icon="ArrowUpRight"
+                  onPress={() => open(jobLink(project, job.id))} />
+              </View>
+            ))}
+          {!result.issue && result.truncated && <Muted c={c}>More failed jobs are available in GitLab.</Muted>}
+          {result.issue !== "stale" && result.issue !== "busy" && (
+            <Action c={c} label="Copy investigation" name={`Copy investigation for ${ref}`} icon="Copy"
+              onPress={() => copy(investigationDraft(review, result))} />
+          )}
+        </View>
+      )}
     </Panel>
   );
 }
@@ -229,6 +276,8 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
   const check = useRpc(dispatchRpc);
   const [filter, setFilter] = useState<Filter>("all");
   const [snapshot, setSnapshot] = useState<DispatchSnapshot | null>(null);
+  // A refresh invalidates detail panels even when the next snapshot arrives in the same render.
+  const [generation, setGeneration] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(layout.compact ? 360 : 960);
@@ -275,6 +324,7 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
     inFlight.current = true;
     // Do not keep stale or newly deauthorized projects visible while checking access.
     setSnapshot(null);
+    setGeneration(g => g + 1);
     setLoading(true);
     setFailed(false);
     try {
@@ -358,7 +408,7 @@ function Board({ host, theme, navigation, layout }: PluginScreenProps) {
                 ? "No open requests in the projects checked." : "No merge requests in this view."}</Muted></Panel>
             )}
             {reviews.slice(0, mrLimit).map(review => (
-              <MergeCard key={review.project + "!" + review.item.iid} c={c} review={review} copy={copy} />
+              <MergeCard key={generation + ":" + review.project + "!" + review.item.iid} c={c} review={review} copy={copy} />
             ))}
             {reviews.length > mrLimit && <Action c={c} label="More requests" icon="ChevronDown" onPress={() => setMrLimit(n => n + 10)} />}
           </Section>

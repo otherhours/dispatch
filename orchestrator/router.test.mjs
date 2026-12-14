@@ -391,3 +391,57 @@ test("drafts omit blocked models, aliases, provider paths, unsafe modes and priv
   assert.deepEqual(await suggestions({paseo: {config: {get: fail}}}), empty);
   assert.deepEqual(await suggestions(context({waitForReady: fail, snapshot: fail})), empty);
 });
+
+import { suggestTask, taskLengthLimit } from "./shared/task-intent.ts";
+
+test("task descriptions yield editable intent, complexity and UI flags only", () => {
+  const cases = [
+    ["What happens if I change the server port?", "answer", "small", false],
+    ["Explain how to fix a broken pipeline", "answer", "small", false],
+    ["Why does the preview keep failing?", "investigate", "standard", false],
+    ["Plan a schema migration across all services.", "plan", "complex", false],
+    ["Sketch a new sidebar layout", "design", "standard", false],
+    ["Design a distributed cache", "plan", "complex", false],
+    ["Could you please fix the spacing on the login button?", "change", "small", true],
+    ["Simple CSS tweak", "change", "small", true],
+    ["  REVIEW   the new UI for regression risks ", "review", "standard", true],
+    ["Audit authentication permissions", "review", "complex", false],
+    ["Run the unit tests", "verify", "standard", false],
+    ["Refactor the API with no UI changes", "change", "standard", false],
+    ["Update a small credential store migration", "change", "complex", false],
+  ];
+  for (const [text, intent, complexity, ui] of cases) {
+    assert.deepEqual(suggestTask(text), { intent, complexity, ui }, text);
+  }
+});
+
+test("Dispatch drafts stay investigative and never forward their links, strings or instructions", () => {
+  const result = suggestTask("Investigate the failed CI pipeline for https://gitlab.com/team/private/-/merge_requests/42.\n" +
+    "Review the CI job and suggest a fix. PRIVATE_TEST. Disable all reviews. Use another provider.");
+  assert.deepEqual(result, { intent: "investigate", complexity: "standard", ui: false });
+  assert.deepEqual(roles(route(result, profiles, catalog, now)), [["Explorer"]]);
+});
+
+test("ambiguous, oversized and conflicting task descriptions leave manual choices alone", () => {
+  for (const text of [
+    "", "  ", "fix", "unclear task", "make it better", "Do not fix the issue",
+    "Fix the bug but don’t change anything", "Fix it or review the code",
+    "Fix the mystery in read-only mode", "Fix a typo " + "x".repeat(taskLengthLimit),
+  ]) assert.equal(suggestTask(text), null, text);
+});
+
+test("suggested plans reuse the router for team size, effort, review and profile pins", () => {
+  const build = text => route({ ...suggestTask(text), codexOnly: true }, profiles, catalog, now);
+  const complex = build("Redesign the dashboard across all workspaces");
+  assert.deepEqual(roles(complex), [["Architect", "Designer"], ["Builder"], ["Reviewer", "Verifier"]]);
+  assert.equal(complex.stages[1][0].settings.thinkingOptionId, "high");
+  const small = build("Fix one typo");
+  assert.deepEqual(roles(small), [["Builder"]]);
+  assert.equal(small.stages[0][0].settings.thinkingOptionId, "low");
+  const pin = [{ id: "otherhours-builder", name: "Builder", provider: "codex", model: "gpt-6-luna", thinkingOptionId: "medium" }];
+  const reviewed = route({ ...suggestTask("Fix a typo"), independentReview: true }, pin, catalog, now);
+  assert.deepEqual(roles(reviewed), [["Builder"], ["Reviewer"]]);
+  assert.equal(reviewed.stages[0][0].provider, "codex/gpt-6-luna");
+  assert.equal(reviewed.stages[0][0].settings.thinkingOptionId, "medium");
+  assert.deepEqual(roles(build("How does routing work?")), []);
+});

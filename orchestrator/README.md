@@ -15,11 +15,13 @@ Set the optional **Builder** profile's model to pin eligible build suggestions, 
 ## Try the Team planner
 
 1. Open **Orchestrator · Plan a team** from Paseo's Command Center. This works before you open a chat.
-2. Choose **Change**, **Complex** and **Includes UI**. Keep **Codex only** selected to limit assignments to Codex. Optionally require a minimum context window. To include human ratings, choose **Add ratings** and paste a reviewed Form export.
-3. Choose **Preview team**. Check the roles, handoffs, model reasons, backups and any blocks. Editing the inputs clears the old lineup. No workers start.
-4. Choose **Copy routing request** and paste the request alongside your actual task in a marked chat. If you included ratings, **Copy request with ratings** includes those aggregates. Only copy and send them if the provider can receive them.
+2. Choose **Describe task**, paste a short instruction such as “Investigate the failed pipeline for this change” and select **Suggest**. Local English keyword rules suggest an editable task, complexity and UI setting. If the request is unclear, choose the settings yourself. You can also skip the text field entirely.
+3. Keep **Codex only** selected for a single provider. Optionally set a minimum context window or choose **Add ratings** to paste an aggregate Form export.
+4. To account for subscriptions, select **Add budget**. Enter the lowest remaining percentage across applicable windows, from 0 to 100. Leave unknown providers blank. Zero blocks even a pinned model. Readings expire after 15 minutes. Clear them sooner if accounts or limits change.
+5. Choose **Preview team**. Check the roles, handoffs, model reasons, backups and any blocks. Editing the inputs clears the old lineup. No workers start.
+6. Choose **Copy routing request** or **Copy request with ratings**. Paste it alongside your actual task in a marked chat. Review the included ratings and budget readings before sending them to a provider.
 
-The screen uses the host's default catalog. It sends the selected options and any pasted aggregate ratings to the host on preview. The screen has no workspace directory, task description or quota feed. The chat tool can recheck the actual workspace and consider fresh quota information. See the [server interface](server/README.md).
+The description stays in the client. The preview sends structured options, any aggregate ratings and any manual percentages with their entry times to the selected host. The screen uses that host's default catalog. It has no workspace directory or automatic quota feed. The chat tool can recheck the actual workspace and consider fresh quota information. See the [server interface](server/README.md).
 
 ## Preview in a chat
 
@@ -114,7 +116,7 @@ Keep the directory in place. For an update, review the diff, check out the revie
 Use Node 22.18 or newer in the Node 22 line. Run the following commands from this directory. See the [shared CI configuration](../.gitlab-ci.yml) for platform prerequisites and any browser setup.
 
 ~~~sh
-node --experimental-strip-types --test router.test.mjs
+node --experimental-strip-types --test *.test.mjs
 ~~~
 
 Read [contributing](../CONTRIBUTING.md), [security reporting](../SECURITY.md) and the [license](LICENSE). This project is maintained independently of Paseo.

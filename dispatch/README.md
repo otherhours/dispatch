@@ -37,11 +37,17 @@ Each check reads up to 12 recently updated open merge requests per project. Part
 
 **Copy handoff** prepares a read-only review request with a canonical link, an observed head SHA when available, fixed instructions and any related MR numbers. **Copy briefing** summarizes the entire board and includes project links and statuses. Both use the system clipboard. Review the text before sharing it with an agent or another provider. No message is sent automatically.
 
+## Investigate a failed pipeline
+
+1. Choose **Check GitLab** and open **Needs you**. **Investigate CI** appears for a failed pipeline when the MR head SHA and pipeline owner match the project being checked. For a fork pipeline or unverified head, inspect the MR directly in GitLab.
+2. Choose **Investigate CI** to recheck the open MR and read up to five failed jobs, excluding retried attempts. The card shows the job name, stage, exit code when available, and whether the failure was allowed. A job number opens GitLab. Use **Pipeline** for the complete list.
+3. Choose **Copy investigation** to prepare a read-only draft for an agent. It includes the MR, observed SHA, pipeline and links to blocking jobs. If job details are unavailable, the draft asks the agent to check GitLab. Review the draft before sending it. If the MR, pipeline or allowed projects change during the check, refresh GitLab first.
+
 ## Data and permissions
 
-Like other Paseo plugins, Dispatch runs with host access. The client renders host, workspace, branch, model and activity details. GitLab access is opt-in. On request, the server runs a fixed GraphQL read through the host's `glab` installation. The client cannot supply paths or a query. **Every client with access to this plugin on the daemon can request metadata from every configured project**, including private MR titles and branches. Only enable projects suitable for that audience.
+Like other Paseo plugins, Dispatch runs with host access. The client renders host, workspace, branch, model and activity details. GitLab access is opt-in. On request, the server runs fixed GraphQL reads through the host's `glab` installation. Job checks select a failed pipeline from the last host snapshot. The host rechecks its project list before and after the read and builds the query from its own records. **Every client with access to this plugin on the daemon can request metadata from every configured project**, including private MR titles, branches, job names and stage names. Only enable projects suitable for that audience.
 
-The plugin never requests MR descriptions, comments, job logs or diffs from GitLab. It stores no snapshots on disk and has no polling service. Opening an MR or pipeline uses the device's browser. Titles and branch names are excluded from copied handoffs and briefings. Treat visible metadata and clipboard links as potentially sensitive. The plugin cannot approve, merge, run jobs or launch workers.
+The plugin never requests MR descriptions, comments, job logs or diffs from GitLab. It stores no snapshots on disk and has no polling service. Opening an MR, pipeline or job uses the device's browser. Copied text excludes MR titles, branches, job names and stage names. Treat visible metadata and clipboard links as potentially sensitive. The plugin cannot approve, merge, run jobs or launch workers.
 
 ## Development
 

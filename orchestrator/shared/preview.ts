@@ -20,6 +20,14 @@ const evidence = z.strictObject({
 export const evidenceSchema = z.array(evidence).max(maxEvidenceRows);
 export const evidenceExportSchema = z.strictObject({evidence: evidenceSchema});
 
+// Screen budgets are user-entered percentages, one per provider. The chat tool
+// extends this contract with per-model windows and reset times.
+const manualLimits = z.array(z.strictObject({
+  provider: z.enum(providers),
+  remainingPct: z.number().int().min(0).max(100),
+  fetchedAt: z.iso.datetime().max(42),
+})).max(providers.length).refine(rows => new Set(rows.map(row => row.provider)).size === rows.length);
+
 // This RPC has no task text, path, provider credentials, quota reads, or launch options.
 export const previewInput = z.strictObject({
   intent: z.enum(intents),
@@ -28,6 +36,7 @@ export const previewInput = z.strictObject({
   codexOnly: z.boolean().optional(),
   independentReview: z.boolean().optional(),
   minContextTokens: z.number().int().min(0).max(10_000_000).optional(),
+  limits: manualLimits.optional(),
   evidence: evidenceSchema.optional()
     .describe("Optional per-role ratings for the past 90 days. Use each provider, model and role once."),
 });

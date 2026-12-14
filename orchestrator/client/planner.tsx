@@ -6,6 +6,8 @@ import {
   complexities, evidenceExportSchema, intents, previewRpc,
   type PreviewInput, type PreviewResult, type PreviewWorker,
 } from "../shared/preview";
+import { suggestTask, taskLengthLimit } from "../shared/task-intent";
+import { useBudget } from "./budget";
 
 type Colors = PluginScreenProps["theme"]["colors"];
 type Choice = {
@@ -73,10 +75,12 @@ function Worker({ c, worker }: { c: Colors; worker: PreviewWorker }) {
       ) : (
         <>
           <Text style={muted}>Provider · {provider}</Text>
+          {worker.remainingPct != null && <Text style={muted}>Manual budget · {worker.remainingPct}% remaining</Text>}
           <Text accessibilityLabel={"Model ID " + model} selectable
             style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{model}</Text>
           <Text style={muted}>{worker.reason}</Text>
-          <Text style={muted}>Mode · {[worker.settings?.modeId, worker.settings?.thinkingOptionId].filter(Boolean).join(" / ")}
+          <Text style={muted}>Mode · {worker.settings?.modeId}
+            {worker.settings?.thinkingOptionId ? "  ·  Reasoning · " + worker.settings.thinkingOptionId : ""}
             {worker.contextTokens ? "  ·  " + worker.contextTokens.toLocaleString() + " context" : ""}</Text>
           {record("Selected model", worker.rating)}
           {record("Previous choice", worker.baselineRating)}
@@ -97,6 +101,17 @@ function parseRatings(text: string) {
   } catch { return null; }
 }
 
+function teamSummary(result: PreviewResult) {
+  const workers = result.stages.flat();
+  if (!workers.length) return "Lead only";
+  const blocked = workers.filter(worker => worker.blocked).length;
+  return [
+    workers.length === 1 ? "1 worker" : workers.length + " workers",
+    result.stages.length === 1 ? "1 stage" : result.stages.length + " stages",
+    blocked ? blocked + " blocked" : "",
+  ].filter(Boolean).join(" · ");
+}
+
 export function TeamPlanner(props: PluginScreenProps) {
   return <Planner key={props.host.id} {...props} />;
 }
@@ -111,6 +126,9 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
   const [codexOnly, setCodexOnly] = useState(true);
   const [review, setReview] = useState(true);
   const [context, setContext] = useState(0);
+  const [showTask, setShowTask] = useState(false);
+  const [description, setDescription] = useState("");
+  const [hint, setHint] = useState("");
   const [showRatings, setShowRatings] = useState(false);
   const [text, setText] = useState("");
   const [width, setWidth] = useState(layout.compact ? 360 : 960);
@@ -128,22 +146,40 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
   const canDesign = ["change", "plan", "review"].includes(intent);
   const canReview = intent === "change" && size === "small" && !ui;
   const hasWorkers = intent !== "answer";
+  const budget = useBudget(c, edit, codexOnly, hasWorkers);
+  const invalid = hasWorkers && (!ratings || budget.invalid);
   const args: PreviewInput = {
     intent, complexity: size, codexOnly: !hasWorkers || codexOnly,
     ...(canDesign && ui ? { ui: true } : {}),
     ...(canReview && review ? { independentReview: true } : {}),
     ...(hasWorkers && context ? { minContextTokens: context } : {}),
+    ...(hasWorkers && budget.limits.length ? { limits: budget.limits } : {}),
     ...(hasWorkers && hasRatings ? ratings : {}),
   };
 
   function edit(change: () => void) {
     revision.current++;
+    setHint("");
     change();
     setResult(null);
     setFailed(false);
   }
+  function suggest() {
+    const task = suggestTask(description);
+    if (!task) {
+      setHint("No clear match. Try a short instruction like “Review MR !42” or choose a task below. Your choices are unchanged.");
+      return;
+    }
+    edit(() => {
+      setIntent(task.intent);
+      setSize(task.complexity);
+      setUI(task.ui);
+      const scope = task.intent === "answer" ? "Lead only" : labels[task.complexity];
+      setHint("Suggested " + labels[task.intent] + " · " + scope + (task.ui ? " · Includes UI" : "") + ". Adjust below before previewing.");
+    });
+  }
   async function check() {
-    if (pending.current || (hasWorkers && !ratings)) return;
+    if (pending.current || (hasWorkers && (!ratings || !budget.ready()))) return;
     const request = revision.current;
     pending.current = true;
     setBusy(true);
@@ -161,6 +197,7 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
   }
 
   async function copy() {
+    if (!result || (hasWorkers && (!ratings || !budget.ready()))) return;
     // Re-check in the actual workspace. Never interpolate model output, profile data or handoffs.
     const prompt = [
       "Use list_profiles, then preview otherhours_route in this workspace with the following inputs.",
@@ -184,6 +221,28 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
         </View>
         <View style={{ flexDirection: compact ? "column" : "row", gap: 22, alignItems: compact ? "stretch" : "flex-start" }}>
           <View style={{ ...column, borderRadius: 16, backgroundColor: c.surface1, padding: compact ? 14 : 20, gap: 20 }}>
+            <View style={{ gap: 8 }}>
+              <View style={row}>
+                <Button c={c} title={showTask ? "Close description" : "Describe task"} selected={showTask}
+                  onPress={() => { setShowTask(!showTask); setDescription(""); setHint(""); }} />
+              </View>
+              {showTask && <>
+                <Text style={muted}>Suggest fills in the choices below using local keyword rules. Your text stays here and is cleared when you close this field.</Text>
+                <TextInput accessibilityLabel="Task description" value={description}
+                  onChangeText={next => edit(() => setDescription(next))}
+                  placeholder="Fix the spacing on the login button" placeholderTextColor={c.foregroundMuted} multiline
+                  autoCapitalize="none" autoCorrect={false} spellCheck={false} maxLength={taskLengthLimit + 1}
+                  style={{ height: 74, borderRadius: 9, color: c.foreground, backgroundColor: c.surface0,
+                    padding: 12, fontSize: 14, textAlignVertical: "top" }} />
+                <View style={row}>
+                  <Button c={c} title="Suggest" onPress={suggest}
+                    disabled={!description.trim() || description.length > taskLengthLimit} />
+                </View>
+                {description.length > taskLengthLimit ?
+                  <Text accessibilityLiveRegion="polite" style={{ ...muted, color: c.statusWarning }}>Use at most {taskLengthLimit} characters.</Text> :
+                  !!hint && <Text accessibilityLiveRegion="polite" style={muted}>{hint}</Text>}
+              </>}
+            </View>
             <Field c={c} title="Task">
               {intents.map(value => <Button key={value} c={c} title={labels[value]} selected={intent === value}
                 onPress={() => edit(() => setIntent(value))} />)}
@@ -209,6 +268,7 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
                 <Text style={muted}>{codexOnly ? "Only Codex models are eligible." :
                   "Configured design, review and verification roles may use Antigravity."}</Text>
               </View>
+              {budget.controls}
               <View style={{ gap: 8 }}>
                 <View style={row}>
                   <Button c={c} icon="ChartBar" title={showRatings ? "Remove ratings" : "Add ratings"}
@@ -230,7 +290,7 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
             </>}
             <View style={row}>
               <Button c={c} primary title={busy ? "Checking…" : "Preview team"} icon="Users"
-                onPress={check} disabled={busy || (hasWorkers && !ratings)} />
+                onPress={check} disabled={busy || invalid} />
             </View>
           </View>
           <View style={column}>
@@ -241,6 +301,7 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
                "Preview uses this host’s profiles and provider catalog. Your workspace and remaining quota may change the choice."}
             </Text>}
             {result && <>
+              <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{teamSummary(result)}</Text>
               <Text style={muted}>{result.guidance}</Text>
               {result.stages.map((stage, i) => (
                 <View key={i} style={{ gap: 10 }}>
@@ -253,9 +314,10 @@ function Planner({ host, theme, layout }: PluginScreenProps) {
               <Text style={muted}>
                 Paste the request alongside your task in a marked Orchestrator chat. The lead can recheck this workspace and quota.
                 {args.evidence ? " Your aggregate ratings will be included." : ""}
+                {args.limits ? " Your manual budget percentages and timestamps will be included." : ""}
               </Text>
               <View style={row}>
-                <Button c={c} title={args.evidence ? "Copy request with ratings" : "Copy routing request"} icon="Copy" onPress={copy} />
+                <Button c={c} title={args.evidence ? "Copy request with ratings" : "Copy routing request"} icon="Copy" onPress={copy} disabled={invalid} />
               </View>
             </>}
           </View>

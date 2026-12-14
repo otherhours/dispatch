@@ -1,5 +1,6 @@
 import { useComposer, type PluginClientContext, type PluginComposer } from "@getpaseo/plugin/client";
 import { Action, Combobox } from "@getpaseo/plugin/client/ui";
+import { HandoffPanel } from "./client/handoff-panel";
 
 const mrURL = "<GitLab MR URL>";
 
@@ -132,6 +133,14 @@ export default function contribute(client: PluginClientContext) {
   });
   if (typeof Combobox !== "undefined") {
     cleanups.push(client.addComposerItem({ id: "team-drafts", Component: TeamDrafts }));
+  }
+  if (typeof client.addAgentPanel === "function" && typeof client.addCommandCenterItem === "function") {
+    cleanups.push(client.addAgentPanel({ id: "handoff", title: "Handoff", icon: "ClipboardList", Component: HandoffPanel }));
+    cleanups.push(client.addCommandCenterItem({
+      id: "prepare-handoff", title: "Prepare handoff", icon: "ClipboardList", context: "agent",
+      keywords: ["checkpoint", "transfer", "resume", "context", "provider"],
+      onSelect(context) { context.openPanel("handoff"); },
+    }));
   }
   return () => {
     for (const cleanup of cleanups) cleanup();

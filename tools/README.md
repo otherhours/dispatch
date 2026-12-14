@@ -9,6 +9,17 @@ Choose an action in the composer. Each one preserves your existing text and adds
 | Check UI | Check a local preview on desktop and mobile. |
 | Handoff brief | Summarize decisions, changes and outstanding work. |
 
+## Prepare a handoff
+
+Open the source conversation and choose **Prepare handoff** in Command Center. This local panel works even if the model has stopped responding. The original **Handoff brief** composer action is still available when you want the current agent to write a summary.
+
+1. Check the live status, model, branch, background jobs and workspace line counts when available. Counts cover the whole workspace, including edits from other sessions.
+2. While a turn runs, choose **Capture next pause** and keep the panel open. A stop, error or request for input freezes the first observed snapshot. Choose **Use live status** to follow the agent again. Capture never stops a turn or grants permission.
+3. Enter an objective or choose **Use session title** to import a short title. Titles can contain private prompt text. Review the result and add decisions, file names, checks, risks and the next step. Paseo’s session summary supplies no file list or test results. Missing checks remain unverified. The suggested next step follows the session state until you replace it.
+4. Review the exact preview. **Copy handoff** writes it to your device clipboard. Paste it in a new conversation and check the destination workspace, provider and permissions before sending.
+
+Only the open panel keeps notes and a captured snapshot. Closing it or losing the source session can discard both. The panel never fetches chat history, opens files or runs a model. Copying is always manual. This feature requires a checkout containing the panel and a client that supports agent panels.
+
 ## Team drafts
 
 Open **Team drafts** in the composer or its overflow menu. Search for a name or keyword such as `quota`, `pipeline` or `rating`. The menu and MR link recognition are part of this checkout. The older `v2026.12.13` release below includes the four original actions.

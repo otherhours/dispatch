@@ -1,18 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const fs = require('node:fs');
-const { transformSync } = require('esbuild');
+const { buildSync } = require('esbuild');
 
 function load(composer, ui = {}) {
-  const code = transformSync(fs.readFileSync('index.client.tsx','utf8'), {
-    loader: 'tsx', format: 'cjs', jsx: 'automatic',
-  }).code;
+  const code = buildSync({
+    entryPoints: ['index.client.tsx'], bundle: true, write: false, packages: 'external',
+    format: 'cjs', jsx: 'automatic',
+  }).outputFiles[0].text;
   const mod = {};
   const mocks = {
     '@getpaseo/plugin/client': { useComposer: () => composer },
     '@getpaseo/plugin/client/ui': { Action: 'action', ...ui },
     'react/jsx-runtime': { jsx: (type, props) => props },
+    'react': {},
+    'react-native': {},
   };
   vm.runInNewContext(code, { module: mod, require: name => { assert.ok(mocks[name]); return mocks[name]; } });
   return mod.exports.default;
@@ -182,4 +184,25 @@ test('Rating requests facts with the same labels as Agent Usage, without saving 
   assert.match(h.composer.prompt, /First pass, Reworked or Failed/);
   assert.match(h.composer.prompt, /Do not save a rating/);
   assert.match(h.composer.prompt, /unknown details as unknown/);
+});
+
+test('Prepare handoff opens the selected agent panel and unregisters with the plugin', () => {
+  const panels = new Map(), commands = new Map(), opened = [];
+  const register = group => item => {
+    group.set(item.id, item);
+    return () => group.delete(item.id);
+  };
+  const dispose = load({})({
+    addComposerItem: register(new Map()),
+    addAgentPanel: register(panels),
+    addCommandCenterItem: register(commands),
+  });
+  assert.equal(commands.size, 1);
+  const command = commands.get('prepare-handoff');
+  assert.equal(command.context, 'agent');
+  assert.equal(typeof panels.get('handoff').Component, 'function');
+  command.onSelect({ openPanel: id => opened.push(id) });
+  assert.deepEqual(opened, ['handoff']);
+  dispose();
+  assert.equal(commands.size + panels.size, 0);
 });
