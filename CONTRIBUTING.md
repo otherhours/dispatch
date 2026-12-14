@@ -33,7 +33,7 @@ npm ci --prefix release --ignore-scripts
 npm run prepare-release --prefix release -- 'feat(dispatch): add inbox filters'
 ~~~
 
-Review and commit the generated package and lockfile versions with your work. The command also drafts a Dispatch changelog entry. Check it before committing. If you change the title, rerun the command and rerun the MR pipeline. CI verifies the proposed versions. The title applies to every plugin whose client, server, shared code, entry points, manifest or npm files change. Split unrelated changes when they need different bumps. Tests and docs alone do not publish a plugin.
+Review and commit the generated package and lockfile versions with your work. The command also updates the bundled version in `dispatch/shared/version.ts` and drafts a Dispatch changelog entry. Check it before committing. If you change the title, rerun the command and rerun the MR pipeline. CI verifies the proposed versions. The title applies to every plugin whose client, server, shared code, entry points, manifest or npm files change. Split unrelated changes when they need different bumps. Tests and docs alone do not publish a plugin.
 
 The release job uses semantic-release core for commit analysis and notes. Each plugin starts at its package version in `acb70da` until it has a matching tag. The highest change since its latest reachable tag wins. The package versions are independent of Paseo compatibility requirements and historical collection tags.
 
