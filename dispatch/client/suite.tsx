@@ -4,6 +4,7 @@ import { useSettings, type PluginScreenProps, type PluginSurfaceProps } from "@g
 import { dispatchVersion } from "../shared/version";
 import { moduleSettings, type Feature, type ModuleStatus, type Modules } from "../shared/modules";
 import { DispatchScreen } from "./screen";
+import { Goals } from "./goals";
 import { TeamPlanner } from "./orchestrator/planner";
 import { UsageScreen } from "./usage/screen";
 import { FormScreen } from "./usage/form";
@@ -13,7 +14,7 @@ import type { AssistantViews } from "./bots/index";
 type Colors = PluginSurfaceProps["theme"]["colors"];
 type Section = "modules" | "bots" | "usage";
 type Suite = { status: ModuleStatus; assistants: AssistantViews; settings: (page: Section) => void };
-const labels = { inbox: "Inbox", planner: "Team planner", bots: "Assistants", usage: "Usage", form: "Ratings", modules: "Modules", settings: "Settings" };
+const labels = { goals: "Goals", inbox: "Inbox", planner: "Team planner", bots: "Assistants", usage: "Usage", form: "Ratings", modules: "Modules", settings: "Settings" };
 type Tab = keyof typeof labels;
 function Tabs({ c, tabs, current, select }: { c: Colors; tabs: Tab[]; current: Tab; select(tab: Tab): void }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, padding: 12,
@@ -30,8 +31,8 @@ function Tabs({ c, tabs, current, select }: { c: Colors; tabs: Tab[]; current: T
 export function Home({ screen, suite }: { screen: PluginScreenProps; suite: Suite }) {
   const { active, issue, conflicts } = suite.status;
   const { Directory } = suite.assistants;
-  const [{ tab, task }, navigate] = useState<{ tab: Tab; task?: string }>({ tab: "inbox" });
-  const tabs: Tab[] = ["inbox"];
+  const [{ tab, task }, navigate] = useState<{ tab: Tab; task?: string }>({ tab: active.planner ? "goals" : "inbox" });
+  const tabs: Tab[] = active.planner ? ["goals", "inbox"] : ["inbox"];
   if (active.planner) tabs.push("planner");
   if (active.bots && Directory) tabs.push("bots");
   if (active.usage) tabs.push("usage", "form");
@@ -43,6 +44,7 @@ export function Home({ screen, suite }: { screen: PluginScreenProps; suite: Suit
   };
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <Tabs c={c} tabs={tabs} current={tab} select={select} />
+    {tab === "goals" && active.planner && <Goals {...screen} assistants={active.bots && Directory ? () => navigate({ tab: "bots" }) : undefined} />}
     {tab === "inbox" && !!(issue || conflicts.length) && <Text style={{ color: c.statusWarning, padding: 12 }}>
       Some modules are inactive. Open Settings for details.
     </Text>}
@@ -61,7 +63,7 @@ export function Home({ screen, suite }: { screen: PluginScreenProps; suite: Suit
 
 const features: [Feature, string, string][] = [
   ["gitlab", "GitLab", "Check allowlisted merge requests and failed jobs on demand using glab."],
-  ["planner", "Team planner", "Preview models, stages and budgets. Adds the model picker and a routing tool for marked sessions."],
+  ["planner", "Team planner", "Run and schedule goals in dedicated worktrees. Includes previews, model suggestions and the routing tool. Disabling stops coordination, not existing agents."],
   ["composer", "Composer and handoffs", "Prepare drafts and capture the next pause in an open handoff panel."],
   ["bots", "Assistants", "Reuse local Bots data, private memory, mail and integrations. Existing tasks and background workers may resume. Review approvals before using the bot. Automatic extraction starts off."],
   ["usage", "Usage and ratings", "Read local agent logs and saved ratings. Existing remote collectors may reconnect over SSH."],

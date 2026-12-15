@@ -40,7 +40,7 @@ export async function suggestions({paseo}: Pick<PreviewContext, "paseo">) {
 
 type Discovery = {profiles: readonly Profile[]; catalog: readonly Catalog[]; guidance?: string};
 
-async function discover(
+export async function discover(
   {agent, paseo, signal}: PreviewContext,
   targets: (profiles: readonly Profile[]) => Provider[],
 ): Promise<Discovery> {

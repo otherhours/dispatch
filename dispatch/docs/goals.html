@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dispatch — Goals prototype</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#202927;--sub:#63706c;--line:#dfe5e1;--green:#12654e;--wash:#e7f3eb;--paper:#fafbf9}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+button,select{cursor:pointer;border:1px solid transparent;border-radius:8px;background:none;padding:8px 12px;font-size:14px;font-weight:500}
+button:hover,select:hover{background:#eaefeb}
+:focus-visible{outline:3px solid #58aa92;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+header{border-bottom:1px solid var(--line);background:white}
+.bar,.flex,.tools,nav,.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{max-width:1180px;padding:16px 4%;margin:auto}
+.logo{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650;letter-spacing:-.7px}
+.right{margin-left:auto}
+.badge,.pill{border-radius:6px;background:#f0f2ef;padding:4px 8px;font-size:12px;font-weight:550;color:#57635f}
+main{width:min(910px,92%);margin:52px auto 80px}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(26px,4vw,36px);font-weight:600;letter-spacing:-1.4px;line-height:1.2;margin-bottom:21px}
+h2{font-size:23px;letter-spacing:-.7px;line-height:1.3}
+h3{font-size:16px;font-weight:600}
+p,small,.muted{color:var(--sub)}
+small{font-size:13px}
+.box{background:white;border:1px solid #d7ded8;border-radius:16px;box-shadow:0 4px 12px #1a382306,0 1px 3px #1a382306;padding:14px}
+.box:focus-within{border-color:#79aa95;box-shadow:0 0 0 3px #d8eee5}
+textarea{display:block;resize:vertical;border:none;background:transparent;width:100%;padding:6px 8px;font-size:18px;min-height:87px}
+textarea:focus{outline:none}
+textarea::placeholder{color:#808a86}
+.tools{gap:5px}
+.tools select,.outline,input,dialog select{border:1px solid var(--line);background:white}
+input{min-width:0;padding:9px;border-radius:8px}
+.primary{background:var(--green);color:white;padding:10px 18px;font-weight:600}
+.primary:hover{background:#0a513e}
+#more,#when{padding:14px 6px 4px}
+#more label,#when label{display:block;font-size:13px;color:var(--sub)}
+#examples{margin:10px 0 36px 4px;color:var(--sub);font-size:13px;gap:4px}
+#examples button{font-size:13px;padding:4px 8px;color:var(--green)}
+nav{gap:22px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:nowrap;overflow:auto}
+nav button{padding:12px 0;border:0;border-radius:0;white-space:nowrap;color:var(--sub);border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{color:var(--green);border-color:currentColor;font-weight:650}
+nav button:hover{background:none;color:var(--ink)}
+nav span{font-size:12px;margin-left:6px}
+.heading{margin:23px 0 10px;font-size:14px;font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;background:#7893af;border-radius:50%}
+.s1{background:#229973}.s0{background:#d6982f}.s3{background:#94a19b}
+.list{border:1px solid var(--line);border-radius:13px;background:white;overflow:hidden}
+.goal{display:grid;width:100%;align-items:center;grid-template-columns:1fr 170px 18px;gap:24px;text-align:left;padding:18px 20px;border-radius:0;border:none}
+.goal+.goal{border-top:1px solid var(--line)}
+.goal:hover{background:#f3f7f4}
+.goal strong{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.goal small{display:block;margin-top:5px;font-weight:400;overflow-wrap:anywhere}
+.goal .pill{margin-right:8px}
+.arrow{color:#84918b;font-size:22px}
+.stage{color:var(--green);font-size:13px}
+.warning{color:#895217;background:#fff2d9;padding:6px 10px;border-radius:7px}
+.track{height:4px;background:#e9eeeb;display:flex;gap:4px;margin-top:8px}
+.track i{flex:1;background:#e4eae6;outline:2px solid white;border-radius:2px}
+.track .past{background:#248868}.track .now{background:#91c7b2}
+footer{margin-top:30px;text-align:center;font-size:13px;color:var(--sub)}
+dialog{margin:0 0 0 auto;padding:0;height:100dvh;max-height:100dvh;width:min(510px,100%);max-width:100%;border:0;color:inherit;box-shadow:-12px 0 48px #142d2214}
+dialog::backdrop{background:#14282140}
+dialog>.flex{padding:14px 22px;position:sticky;top:0;background:white;border-bottom:1px solid var(--line);z-index:1}
+#content{padding:24px;overflow-wrap:anywhere}
+#content p{margin:7px 0 14px;font-size:14px}
+#content h3{margin:22px 0 8px}
+.block{padding:15px;background:#f4f7f4;border-radius:12px;margin:14px 0}
+.block h3:first-child{margin-top:0}
+.person{display:flex;align-items:flex-start;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}
+.avatar{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:11px;background:var(--wash);color:var(--green);font-weight:600}
+.person p{margin:3px 0!important}
+.person>div{flex:1;min-width:0}
+#content .flex{gap:6px}
+#content form{margin:16px 0}
+#content input{flex:1;width:120px}
+details{margin-top:18px;font-size:14px}
+summary{cursor:pointer;color:var(--green)}
+.danger{color:#ab3a30}
+[hidden]{display:none!important}
+@media(max-width:690px){
+main{margin-top:30px}.bar{gap:5px;padding:12px 4%}.bar button{padding:6px}
+.tools select,.tools button{font-size:13px;padding:8px}
+.tools .primary{padding:9px 14px}
+nav{gap:0 14px;flex-wrap:wrap}nav button{padding:6px 0;font-size:13px}.tools .primary{width:100%}#examples{gap:0}#examples button{padding:3px}.goal{grid-template-columns:1fr 14px;gap:9px;padding:15px}
+.stage{grid-column:1;justify-self:start;min-width:135px}.arrow{grid-column:2;grid-row:1/3}
+#examples{margin-bottom:18px}.box{padding:10px}#content{padding:18px}
+}
+</style>
+<header><div class="bar"><div class="logo"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#12654e"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" d="M7 10h10l6 6-6 6H7m0-6h15"/></svg>Dispatch</div><span class="badge">Simulation</span><button class="right" id="bots">Bots</button><button id="reset" title="Reset demo">Reset</button></div></header>
+<main>
+<h1>What would you like to accomplish?</h1>
+<form class="box" id="compose">
+<textarea id="prompt" aria-label="Goal" placeholder="Describe a change, ask a question, or plan a review…" required rows="2" maxlength="1000"></textarea>
+<div class="tools">
+<select id="space" aria-label="Workspace"><option>Fable</option><option>Openband</option><option>Primer</option></select>
+<select id="mode" aria-label="Assignment"><option>Auto-assign</option><option>Choose a Bot</option><option>Schedule</option></select>
+<button type="button" id="options" aria-expanded="false">Options</button>
+<button class="primary right" id="submit">Dispatch ↗</button>
+</div>
+<div id="when" hidden>
+ <div class="flex">
+  <label>Start time · local<br><input type="datetime-local" id="date"></label>
+  <label>Assignment<br><select id="scheduledBot"><option value="">Auto-assign</option></select></label>
+ </div>
+ <small>Runs once while this demo stays open. Approval settings still apply.</small>
+</div>
+<div id="more" hidden><div class="flex"><label>Repository<br><select id="repo"></select></label><label>Approvals<br><select id="policy"><option>Before edits</option><option>Every stage</option><option>Within permissions</option></select></label></div>
+<small>Each goal gets its own worktree. Permission requests always stop work.</small></div>
+</form>
+<div id="examples" class="flex">Try <button>Fix mobile settings</button>·<button>Review the latest changes</button>·<button>Investigate failing tests</button></div>
+<nav id="tabs" aria-label="Filter goals"></nav>
+<div id="goals"></div>
+<footer>Interactive prototype · Examples reset on reload. All activity is simulated locally. No agents, repositories or schedules are changed.</footer>
+</main>
+<dialog id="panel"><div class="flex"><b id="title"></b><span class="badge">Simulation</span><button id="close" class="right outline">Close ×</button></div><div id="content"></div></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const roles={
+ PM:'Break down goals and coordinate handoffs.',
+ Architect:'Map dependencies and design interfaces.',
+ Engineer:'Implement scoped changes and regression tests.',
+ Reviewer:'Review a diff for correctness and risk.',
+ Security:'Triage dependency alerts and recommend fixes.',
+ Verifier:'Check behavior and reproduce failures.'
+};
+const tasks={
+ Architect:['Trace dependencies','Mapped affected files'],
+ PM:['Define acceptance checks','Recorded acceptance checks'],
+ Engineer:['Prepare patch','Prepared change summary'],
+ Reviewer:['Inspect changes','Reported findings'],
+ Security:['Assess alerts','Classified alerts'],
+ Verifier:['Reproduce behavior','Recorded test results']
+};
+const model=name=>['Architect','Reviewer','Security'].includes(name)?'GPT-5.5':'GPT-5.4 mini';
+const repos={Fable:['hyugin/tally','otherhours/primer'],Openband:['otherhours/openband','otherhours/primer'],Primer:['otherhours/primer']};
+const lanes=['Needs attention','Active','Scheduled','Completed'];
+const mode=$('mode'),panel=$('panel'),promptBox=$('prompt');
+let goals=[],tab=-1,selected=null,bot='',chat={},serial=0;
+const stage=(name,team,doing,result,edit=false)=>({name,team:team.split('+'),doing,result,edit});
+function plan(text,who){
+ if(who)return [stage('Direct task',who,roles[who],'Prepared a handoff for your request.',who==='Engineer')];
+ if(/review|audit|check|inspect/i.test(text)&&!/fix|build|redesign/i.test(text))return [
+ stage('Review','Reviewer','Inspecting the latest diff and its tests.','Identified a missing regression case.'),
+ stage('Verify','Verifier','Reproducing the edge case.','Confirmed the gap and documented reproduction steps.')];
+ if(/investigate|diagnose|why|explain/i.test(text))return [
+ stage('Investigate','Architect+Verifier','Comparing the failure with the last passing run.','Narrowed the failure to a timing dependency.'),
+ stage('Report','Reviewer','Checking the proposed explanation.','Documented a reproduction and suggested a regression test.')];
+ return [stage('Plan','Architect+PM','Mapping affected files and defining acceptance checks.','Agreed on a scoped change and a regression test.'),
+ stage('Build','Engineer','Implementing the agreed change in an isolated worktree.','Prepared a patch and added regression coverage.',true),
+ stage('Verify','Reviewer+Verifier','Reviewing the patch and running focused checks.','Reviewed the diff and checked the regression case.')];
+}
+function create(text,space,repo,who='',policy='Before edits',at=0){
+ const g={id:++serial,text,space,repo,who,policy,at,steps:plan(text,who),index:0,notes:[],history:[]};
+ goals.unshift(g);
+ if(at)g.state='scheduled';else enter(g);
+ return g;
+}
+function enter(g){
+ const s=g.steps[g.index];
+ g.state=!s?'done':g.policy==='Every stage'||(s.edit&&g.policy==='Before edits')?'approve':'running';
+ g.until=Date.now()+8500;
+}
+function seed(){
+ goals=[];chat={};tab=-1;bot='';
+ const old=create('Review the reader palette','Openband','otherhours/openband');
+ old.steps[0].result='Checked typography and contrast across the reader themes.';
+ old.steps[1].result='Verified keyboard focus and text contrast in both themes.';
+ old.index=2;enter(old);
+ create('Review new dependency alerts','Primer','otherhours/primer','Security','Before edits',Date.now()+86400000);
+ const a=create('Investigate intermittent login test failures','Openband','otherhours/openband');
+ a.until=Date.now()+45000;
+ const b=create('Fix overlapping controls in mobile settings','Fable','hyugin/tally');
+ b.steps[0].result='At 375 px, the Save bar covers the final field. Stack the controls and reserve space below the form.';
+ b.steps[1].doing='Adjusting the layout and adding a narrow-screen test.';
+ b.steps[1].result='Stacked mobile controls and added a 375 px layout test.';
+ b.index=1;enter(b);
+ render();
+}
+const lane=g=>({approve:0,pausing:1,paused:0,failed:0,running:1,scheduled:2,done:3,cancelled:3})[g.state];
+const current=g=>g.steps[g.index];
+const time=g=>new Date(g.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function update(g){
+ return {approve:'Approve the next stage',running:current(g)?.doing,scheduled:time(g),pausing:'Current stage will finish before work pauses.',paused:'Paused by you',cancelled:'Cancelled by you',done:g.steps.at(-1).result,failed:'Model unavailable. Retry when ready.'}[g.state];
+}
+function status(g){
+ return {approve:'Approval needed',pausing:'Pausing',paused:'Paused',failed:'Retry needed',scheduled:'Scheduled',done:'Finished',cancelled:'Cancelled',running:current(g)?.name}[g.state];
+}
+function row(g){
+ const s=current(g)||g.steps.at(-1);
+ return `<button class="goal" data-id="${g.id}"><div><strong>${esc(g.text)}</strong><small><span class="pill">${g.space}</span>${s.team.join(' + ')} · ${update(g)}</small></div>
+ <div class="stage">${lane(g)===0?`<span class="warning">${status(g)}</span>`:status(g)}
+ ${g.state==='running'?` · ${g.index+1} of ${g.steps.length}<div class="track">${g.steps.map((_,i)=>`<i class="${i<g.index?'past':i===g.index?'now':''}"></i>`).join('')}</div>`:''}</div><span class="arrow">›</span></button>`;
+}
+function render(){
+ const groups=lanes.map((_,i)=>goals.filter(g=>lane(g)===i));
+ $('tabs').innerHTML=['All goals',...lanes].map((name,i)=>`<button data-tab="${i-1}" aria-pressed="${tab===i-1}">${name}<span>${i?groups[i-1].length:goals.length}</span></button>`).join('');
+ $('goals').innerHTML=groups.map((group,i)=>tab!==-1&&tab!==i||!group.length?'':`<div class="heading"><i class="dot s${i}"></i>${lanes[i]}</div><div class="list">${group.map(row).join('')}</div>`).join('')||'<p>No goals here yet.</p>';
+}
+function show(title,html){
+ $('title').textContent=title;
+ $('content').innerHTML=html;
+ if(!panel.open){panel.showModal();panel.scrollTop=0}
+}
+function button(key,text,cls='outline'){return `<button type="button" class="${cls}" data-action="${key}">${text}</button>`}
+function details(g){
+ selected=g;
+ const s=current(g),done=g.state==='done',closed=lane(g)===3;
+ const input=$('note'),draft=input?.value||'',focus=document.activeElement===input;
+ const actions={
+ approve:button('approve','Approve '+s?.name.toLowerCase(),'primary'),
+ running:g.index+1<g.steps.length?button('pause','Pause after stage'):'',pausing:button('resume','Keep running'),paused:button('resume','Resume','primary'),
+ failed:button('retry','Retry stage','primary'),scheduled:button('start','Run now'),
+ done:button('follow','Follow up','primary'),cancelled:button('follow','Try again')
+ };
+ show('Goal details',`<h2>${esc(g.text)}</h2><p>${g.space} · ${g.repo}</p>
+ <div class="block"><h3>${status(g)}${g.state==='approve'?' · '+s.name:''}</h3>
+ <p>${g.state==='approve'?s.team.join(' + ')+' · '+(s.edit?'Allow changes in the goal worktree?':'Start this stage?'):update(g)}</p>
+ <div class="flex">${actions[g.state]}${closed?'':button('cancel','Cancel goal','danger')}</div></div>
+ ${done?`<h3>Outcome</h3><p>${g.steps.map(x=>x.result).join(' ')}</p><b>Verification</b><p>${g.steps.some(x=>x.team.includes('Verifier'))?'Simulated checks complete.':'No independent checks requested.'}</p><b>Open issues</b><p>${g.steps.at(-1).result.includes('gap')?'Regression coverage is still missing.':'None reported in this simulation.'}</p><b>Next step</b><p>${g.steps.some(x=>x.edit)?'Review the patch before merging. No merge performed.':'Read the findings and decide whether to request changes.'}</p>`:''}
+ <h3>Stages & handoffs</h3>${g.steps.map((x,i)=>`<div class="person"><span class="avatar">${i<g.index?'✓':i+1}</span><div><b>${x.name}</b> · ${x.team.join(' + ')}<p>${i<g.index?x.result:closed?'Skipped':i===g.index?g.state==='running'?x.doing:status(g):'Waiting for '+g.steps[i-1].name.toLowerCase()}</p><details><summary>Agent activity</summary>${x.team.map(person=>`<p><b>${person}</b> · ${model(person)}<br>${i<g.index?tasks[person][1]:tasks[person][0]+' · '+(closed?'Stopped':i===g.index&&['running','pausing'].includes(g.state)?'Working':'Pending')}</p>`).join('')}</details></div></div>`).join('')}
+ ${g.notes.map(note=>`<div class="block">You · ${esc(note)}</div>`).join('')}
+ ${closed?'':`<form id="instructions" class="flex"><input id="note" aria-label="Additional instructions" placeholder="Add instructions…" required maxlength="500"><button class="outline">Add</button></form>`}
+ <details><summary>Assignment & activity</summary><p>${g.who||'Auto-assign'} · ${g.policy} · Codex</p><p>Example model selection uses role fit and available capacity. No live budget or usage data.</p>${g.history.map(x=>`<p>${x}</p>`).join('')}</details>
+ ${g.state==='running'?'<details><summary>Demo controls</summary><div class="flex">'+button('advance','Finish stage')+button('fail','Simulate outage')+'</div></details>':''}`);
+ if($('note')){$('note').value=draft;if(focus)$('note').focus()}
+}
+function refresh(g){render();if(panel.open&&selected===g)details(g)}
+function finish(g){g.history.push(current(g).name+' finished');const pending=g.state==='pausing';g.index++;enter(g);if(pending&&g.state==='running')g.state='paused';refresh(g)}
+setInterval(()=>{
+ for(const g of goals){
+  if(g.state==='scheduled'&&g.at<=Date.now()){enter(g);refresh(g)}
+  else if(['running','pausing'].includes(g.state)&&g.until<=Date.now())finish(g);
+ }
+},500);
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=+b.dataset.tab;render();$('tabs').querySelector('[aria-pressed=true]').focus()}};
+$('goals').onclick=e=>{const b=e.target.closest('button');if(b)details(goals.find(g=>g.id===+b.dataset.id))};
+$('examples').onclick=e=>{if(e.target.tagName==='BUTTON'){promptBox.value=e.target.textContent;promptBox.focus()}};
+function syncRepo(){$('repo').innerHTML=repos[$('space').value].map(x=>'<option>'+x+'</option>').join('')}
+$('space').onchange=syncRepo;
+$('options').onclick=()=>{$('more').hidden=!$('more').hidden;$('options').setAttribute('aria-expanded',!$('more').hidden)};
+function syncMode(){
+ const schedule=mode.selectedIndex===2;if(!schedule)$('date').setCustomValidity('');
+ $('when').hidden=!schedule;$('date').required=schedule;
+ $('submit').textContent=schedule?'Schedule ↗':'Dispatch ↗';
+ mode.options[1].text=bot||'Choose a Bot';
+ $('options').textContent=$('policy').selectedIndex===0?'Options':$('policy').selectedIndex===1?'Approve each stage':'Within permissions';
+}
+function directory(){
+ selected=null;
+ show('Bots',`<h2>Choose a specialist</h2><p>Bots are reusable assistants with their own instructions. Use Auto-assign to let Dispatch pick a team instead.</p>${Object.entries(roles).map(([name,desc])=>`<div class="person"><span class="avatar">${name[0]}</span><div><b>${name}</b> <small>· Available · ${model(name)}</small><p>${desc}</p><div class="flex"><button class="outline" data-pick="${name}">Choose</button><button data-chat="${name}">Chat</button></div></div></div>`).join('')}`);
+}
+function conversation(name){
+ chat[name] ||= [];
+ show(name+' · Chat',`<p>${roles[name]}</p>${chat[name].map(x=>`<div class="block">You · ${esc(x)}</div><p>${name} · I can help with this in ${$('space').value}. Create a goal to track the work.</p>`).join('')}
+ <form class="flex" data-person="${name}"><input aria-label="Message" placeholder="Message ${name}…" required maxlength="500"><button class="primary">Send</button></form>
+ ${chat[name].length?`<button class="outline" data-convert="${name}">Use last message as goal</button>`:''}`);
+}
+$('policy').onchange=syncMode;
+$('bots').onclick=directory;
+const scheduledBot=$('scheduledBot');
+for(const name of Object.keys(roles))scheduledBot.add(new Option(name,name));
+mode.onchange=()=>{
+ scheduledBot.value=mode.selectedIndex===2?bot:'';
+ bot='';
+ syncMode();
+ if(mode.selectedIndex===1)directory();
+};
+$('close').onclick=()=>panel.close();
+panel.onclose=()=>{if(panel.open)return;selected=null;if(!bot&&mode.selectedIndex===1)mode.selectedIndex=0;syncMode();$('content').replaceChildren()};
+$('compose').onsubmit=e=>{
+ e.preventDefault();
+ if(!promptBox.value.trim()){promptBox.focus();return}
+ if(mode.selectedIndex===1&&!bot)return directory();
+ const at=mode.selectedIndex===2?new Date($('date').value).getTime():0;
+ if(mode.selectedIndex===2&&(!at||at<=Date.now())){$('date').setCustomValidity('Pick a future time');$('date').reportValidity();return}
+ const assigned=at?scheduledBot.value:bot;
+ const g=create(promptBox.value.trim(),$('space').value,$('repo').value,assigned,$('policy').value,at);
+ promptBox.value='';mode.selectedIndex=0;bot='';syncMode();tab=-1;render();details(g);
+};
+$('date').oninput=()=>$('date').setCustomValidity('');
+$('content').onsubmit=e=>{
+ e.preventDefault();
+ const input=e.target.querySelector('input'),value=input.value.trim();
+ if(!value)return;
+ input.value='';
+ if(e.target.id==='instructions'){selected.notes.push(value);details(selected)}
+ else{const name=e.target.dataset.person;chat[name].push(value);conversation(name)}
+};
+$('content').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {pick,convert,chat:name,action}=b.dataset;
+ if(name)return conversation(name);
+ if(pick||convert){
+  bot=pick||convert;mode.selectedIndex=1;if(convert)promptBox.value=chat[bot].at(-1);
+  syncMode();panel.close();promptBox.focus();return;
+ }
+ const g=selected;if(!g||!action)return;
+ if(action==='follow'){
+  $('space').value=g.space;syncRepo();$('repo').value=g.repo;
+  promptBox.value='Follow up on “'+g.text+'” — ';bot=g.who;mode.selectedIndex=bot?1:0;
+  $('policy').value=g.policy;syncMode();panel.close();promptBox.focus();return;
+ }
+ if(action==='advance')return finish(g);
+ if(action==='cancel'&&!confirm('Cancel this simulated goal? Its history will stay in Completed.'))return;
+ g.history.push(current(g).name+' · '+b.textContent);
+ if(action==='start')enter(g);
+ else{
+  g.state=({pause:'pausing',fail:'failed',cancel:'cancelled'})[action]||'running';
+  if(action!=='pause')g.until=Date.now()+8500;
+ }
+ refresh(g);
+};
+$('reset').onclick=()=>{if(confirm('Replace this demo session with the original examples?')){$('compose').reset();$('date').setCustomValidity('');syncRepo();seed();syncMode()}};
+syncRepo();seed();
+</script>
+</html>

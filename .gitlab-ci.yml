@@ -131,7 +131,7 @@ dispatch:
     - npm run check
     - npm test
     - node --import tsx scripts/otherhours.test.ts
-    - node --import tsx --test scripts/suite.test.mjs ../.ci/form-routing.test.mjs
+    - node --import tsx --test scripts/goals.test.mjs scripts/suite.test.mjs ../.ci/form-routing.test.mjs
 
 polish:
   extends: .npm

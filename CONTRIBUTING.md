@@ -11,7 +11,7 @@ npm ci --prefix dispatch --ignore-scripts
 npm ci --prefix client-tests --ignore-scripts
 (cd dispatch && npm run build:collector && npm run check && npm test)
 (cd dispatch && node --import tsx scripts/otherhours.test.ts)
-(cd dispatch && node --import tsx --test scripts/suite.test.mjs ../.ci/form-routing.test.mjs)
+(cd dispatch && node --import tsx --test scripts/goals.test.mjs scripts/suite.test.mjs ../.ci/form-routing.test.mjs)
 client-tests/node_modules/.bin/tsc -p .ci/tsconfig.plugins.json
 node --experimental-strip-types --test .ci/dispatch.test.mjs .ci/planner.test.mjs .ci/workflow.test.mjs .ci/suite.test.mjs
 node --test review/*.test.mjs raycast/*.test.mjs .ci/security.test.mjs

@@ -1,3 +1,4 @@
+import registerGoals from "./server/goals/index";
 import type { PluginServerContribution } from "@getpaseo/plugin/server";
 import { moduleSettings, moduleStatus } from "./shared/modules";
 import { startup } from "./server/modules";
@@ -19,7 +20,7 @@ const contribute: PluginServerContribution = server => {
   }
   try {
     if (state.active.gitlab) cleanups.push(inbox(server));
-    if (state.active.planner) cleanups.push(planner(server));
+    if (state.active.planner) cleanups.push(planner(server), registerGoals(server, resolvePaseoHome(), state.active));
     if (state.active.usage) cleanups.push(usage(server));
     if (state.active.bots) cleanups.push(bots(server));
   } catch (error) {

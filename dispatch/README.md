@@ -1,6 +1,8 @@
 # Dispatch
 
-Open **Dispatch** in the sidebar or choose **Open Dispatch** in Command Center. The board follows the selected Paseo host. No GitLab account is required for the agent queue.
+Open **Dispatch** in the sidebar or choose **Open Dispatch** in Command Center. With Team planner enabled, **Goals** opens first. Select a Git workspace on the current host, describe the outcome, and choose **Dispatch**. The default asks before edits. [Running goals](docs/goals.md) covers Bot assignments, approvals, schedules, isolation, retained data and recovery.
+
+Select **Inbox** for the existing agent queue. The board follows the selected Paseo host. No GitLab account is required for goals or the agent queue.
 
 | View | What appears |
 | --- | --- |
@@ -33,7 +35,7 @@ Open **Dispatch → Settings → Modules**, review the host-wide switches, selec
 | --- | --- | --- |
 | Inbox | Always on | Live sessions on the selected host |
 | GitLab | On, empty project list | Manual reads from approved projects |
-| [Team planner](docs/orchestrator.md) | On | Local task hints, model picker, previews and routing for marked sessions |
+| [Team planner](docs/orchestrator.md) | On | [Goals](docs/goals.md), task hints, model picker, previews and routing for marked sessions |
 | [Composer and handoffs](docs/tools.md) | On | Editable drafts and local pause capture |
 | [Assistants](../bots/) | Off | Bot profiles, per-bot memory, approvals, integrations, mail and scheduled tasks |
 | [Usage and ratings](../usage/) | Off | Local log scanning, optional SSH collectors, costs and task outcomes |

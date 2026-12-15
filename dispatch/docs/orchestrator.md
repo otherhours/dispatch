@@ -1,6 +1,6 @@
 # Orchestrator for Paseo
 
-Preview a team for a coding task in Command Center or an interactive Codex session. The lead gets a model, settings, a handoff and a fallback for each eligible role. Questions stay with the lead. The planner never starts a worker.
+Preview a team for a coding task in Command Center or an interactive Codex session. The lead gets a model, settings, a handoff and a fallback for each eligible role. Questions stay with the lead. The planner never starts a worker. To run a task directly, open [Dispatch → Goals](goals.md). Goals uses the same selector and manages execution separately.
 
 Enable Team planner in [Dispatch settings](../README.md#modules). Use **Load saved ratings** to read aggregate results directly when Usage is enabled. Selecting **Plan investigation** or **Plan review** in the inbox opens a prepared task. Only **Copy task and routing request** includes that task in the copied text.
 
