@@ -11,7 +11,7 @@ The client registers two palettes. There is no server component, storage, agent 
 Install just this plugin from the shared release on your Paseo daemon host.
 
 ~~~sh
-paseo plugin install git:https://gitlab.com/otherhours/paseo-plugins.git:theme --ref v2026.12.13
+paseo plugin install git:https://gitlab.com/otherhours/dispatch.git:theme --ref v2026.12.13
 paseo plugin ls otherhours-theme
 ~~~
 
@@ -22,8 +22,8 @@ Check the [migration notes](../README.md#existing-installations) before changing
 Use Paseo 0.20.3 or later with plugins enabled. Plugins run with host access. Review the source and the commit before trusting it. This build uses the ID `otherhours-theme`. Back up settings and remove a conflicting installation first. Use one source per ID.
 
 ~~~sh
-git clone --branch v2026.12.13 --depth 1 https://gitlab.com/otherhours/paseo-plugins.git
-cd paseo-plugins/theme
+git clone --branch v2026.12.13 --depth 1 https://gitlab.com/otherhours/dispatch.git
+cd dispatch/theme
 git rev-parse HEAD
 ~~~
 

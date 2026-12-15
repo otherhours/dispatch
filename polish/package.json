@@ -13,12 +13,12 @@
   "author": "Hieu Le",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "url": "git+https://gitlab.com/otherhours/dispatch.git",
     "directory": "polish"
   },
-  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/polish",
+  "homepage": "https://gitlab.com/otherhours/dispatch/-/tree/main/polish",
   "bugs": {
-    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+    "url": "https://gitlab.com/otherhours/dispatch/-/issues"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

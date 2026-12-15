@@ -1,4 +1,4 @@
-# Paseo plugins
+# Dispatch
 
 [Dispatch](dispatch/) brings the agent inbox, GitLab checks, team planning, composer tools, personal assistants and usage reports into **one Paseo installation**. Otherhours also maintains two optional appearance plugins.
 
@@ -12,7 +12,7 @@ The [review CLI](review/) and [Raycast commands](raycast/) are optional local to
 
 ## Plugin releases
 
-[GitLab releases](https://gitlab.com/otherhours/paseo-plugins/-/releases) use separate tags for Dispatch (`dispatch-vX.Y.Z`), Chat Polish (`polish-vX.Y.Z`) and Newton Heath (`theme-vX.Y.Z`). To pin a Git installation, use a published tag for that plugin as the `--ref` value. See [Plugin versions](CONTRIBUTING.md#plugin-versions) for the release workflow.
+[GitLab releases](https://gitlab.com/otherhours/dispatch/-/releases) use separate tags for Dispatch (`dispatch-vX.Y.Z`), Chat Polish (`polish-vX.Y.Z`) and Newton Heath (`theme-vX.Y.Z`). To pin a Git installation, use a published tag for that plugin as the `--ref` value. See [Plugin versions](CONTRIBUTING.md#plugin-versions) for the release workflow.
 
 ## Install Dispatch
 
@@ -29,7 +29,7 @@ paseo plugin ls otherhours-dispatch
 Keep the directory available. For a Git installation, replace `FULL_COMMIT_SHA` with the reviewed revision.
 
 ~~~sh
-paseo plugin install git:https://gitlab.com/otherhours/paseo-plugins.git:dispatch --ref FULL_COMMIT_SHA
+paseo plugin install git:https://gitlab.com/otherhours/dispatch.git:dispatch --ref FULL_COMMIT_SHA
 ~~~
 
 ## Existing installations

@@ -102,7 +102,7 @@ function reports() {
   checkReport('secret_detection', json('gl-secret-detection-report.json'))
   const known = process.env.CI_COMMIT_TAG || process.env.PLUGIN_RELEASE === 'true' ? {} : json('.ci/security-baseline.json')
   checkReport('sast', json('gl-sast-report.json'), known.sast)
-  if (process.env.FORK_WITHOUT_DS === 'true' && process.env.CI_PROJECT_PATH !== 'otherhours/paseo-plugins') return
+  if (process.env.FORK_WITHOUT_DS === 'true' && process.env.CI_PROJECT_PATH !== 'otherhours/dispatch') return
   for (const folder of packages) {
     checkInventory(folder, json(`sca-artifacts/${folder}/gl-sbom-npm-npm.cdx.json`))
   }

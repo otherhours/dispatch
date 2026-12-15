@@ -11,11 +11,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "url": "git+https://gitlab.com/otherhours/dispatch.git",
     "directory": "theme"
   },
-  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/theme",
+  "homepage": "https://gitlab.com/otherhours/dispatch/-/tree/main/theme",
   "bugs": {
-    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+    "url": "https://gitlab.com/otherhours/dispatch/-/issues"
   }
 }

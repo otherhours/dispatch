@@ -10,7 +10,7 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_PROJECT_ID'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: &publish-plugins '$CI_PROJECT_PATH == "otherhours/paseo-plugins" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+    - if: &publish-plugins '$CI_PROJECT_PATH == "otherhours/dispatch" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
       variables:
         PLUGIN_RELEASE: "true"
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -84,7 +84,7 @@ dependency-scanning:
     access: maintainer
     expire_in: 7 days
   rules:
-    - if: &scan-deps '$CI_PROJECT_PATH == "otherhours/paseo-plugins" || $GITLAB_FEATURES =~ /\bdependency_scanning\b/'
+    - if: &scan-deps '$CI_PROJECT_PATH == "otherhours/dispatch" || $GITLAB_FEATURES =~ /\bdependency_scanning\b/'
 
 review-security:
   needs:
