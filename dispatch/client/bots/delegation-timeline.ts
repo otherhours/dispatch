@@ -5,7 +5,7 @@ import { DELEGATION_STARTED_KIND } from "../../shared/bots/delegation.ts";
 const delegationToolDetail = z.object({
   input: z.object({ retryTaskId: z.string().optional() }),
   output: z.object({ structuredContent: z.object({
-    status: z.literal("started"), targetName: z.string(), agentId: z.string(),
+    status: z.literal("started"), targetName: z.string(), agentId: z.string(), reused: z.boolean().optional(),
   }) }),
 });
 
@@ -13,9 +13,9 @@ export const delegationTimeline: PluginTimelineTransformerContribution<"tool_cal
   id: "bot-delegation-receipt", query: { itemType: "tool_call" },
   transform({ item, phase }) {
     if (phase !== "complete" || item.status !== "completed" ||
-      (item.name !== "paseo.bot_delegate" && item.name !== "bot_delegate")) return;
+      !/^(?:paseo\.)?(?:bot_delegate|dispatch_team)$/.test(item.name)) return;
     const parsed = delegationToolDetail.safeParse(item.detail);
-    if (!parsed.success || parsed.data.input.retryTaskId) return;
+    if (!parsed.success || parsed.data.input.retryTaskId || parsed.data.output.structuredContent.reused) return;
     const { targetName, agentId } = parsed.data.output.structuredContent;
     return { items: [{ type: "plugin", kind: DELEGATION_STARTED_KIND, version: 1, data: { name: targetName, agentId } }] };
   },

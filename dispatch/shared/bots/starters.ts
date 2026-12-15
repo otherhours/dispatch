@@ -1,4 +1,4 @@
-import type { Profile } from "../../shared/bots/bots.ts";
+import type { Profile } from "./bots.ts";
 
 // Suggestions are editable. They grant no capabilities and never change a provider,
 // a model, memory preferences, connected accounts or scheduled jobs.

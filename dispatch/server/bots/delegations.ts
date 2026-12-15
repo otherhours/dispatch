@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { PaseoAgentConfig, PaseoAgentTimelineHandle, PaseoApi } from "@getpaseo/client";
 import type { PluginHookEvents } from "@getpaseo/plugin/server";
@@ -8,6 +8,7 @@ import { readJson, writeJson } from "./json-file.ts";
 
 import { DELEGATION_BOT_KEY, DELEGATION_TASK_KEY } from "../../shared/bots/delegation.ts";
 export { DELEGATION_BOT_KEY, DELEGATION_TASK_KEY };
+export const PROJECT_WORKER = "dispatch.project-worker";
 const taskIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 type Address = ReturnType<PaseoApi["agents"]["ref"]>["address"];
@@ -19,6 +20,7 @@ type Launch = Source & {
   workspaceId: string;
   config: PaseoAgentConfig;
   prompt: string;
+  team?: { project: string; assignment: string };
 };
 type Outcome = PluginHookEvents["agent.turn.after"]["outcome"];
 type Phase = "creating" | "running" | "completed" | "failed" | "canceled";
@@ -33,6 +35,7 @@ type Record = Launch & {
   creationAttempts?: number;
   startError?: string;
   creationConfirmed?: true;
+  creationRejected?: true;
   result?: string;
   delivery?: Delivery;
   deliveryError?: string;
@@ -96,7 +99,26 @@ export function createDelegations(root: string, stopped: () => boolean) {
     if (typeof id !== "string" || !taskIdPattern.test(id)) return;
     return readJson<Record | undefined>(file(id), undefined);
   }
-  const save = (record: Record) => writeJson(file(record.taskId), record);
+  // Keep only outcome metadata in the index. Existing delegation files remain the source of truth.
+  type Activity = Pick<Record, "botId" | "phase" | "team">;
+  let activity: Map<string, Activity> | undefined;
+  function index(entries: Map<string, Activity>, { taskId, botId, phase, team }: Record) {
+    if (team) entries.set(taskId, { botId, phase, team });
+  }
+  async function save(record: Record) {
+    await writeJson(file(record.taskId), record);
+    if (activity) index(activity, record);
+  }
+  async function teamActivity() {
+    if (activity) return activity;
+    const entries = new Map<string, Activity>();
+    for (const name of await files()) {
+      if (!name.endsWith(".json")) continue;
+      const record = await read(name.slice(0, -5));
+      if (record) index(entries, record);
+    }
+    return activity = entries;
+  }
 
   async function matchingDelegation(agent: AgentIdentity) {
     const record = await read(agent.metadata?.[DELEGATION_TASK_KEY]);
@@ -140,13 +162,15 @@ export function createDelegations(root: string, stopped: () => boolean) {
   }
 
   async function launch(paseo: PaseoApi, record: Record) {
-    record.creationAttempts = (record.creationAttempts ?? 0) + 1;
-    await save(record);
     const handle = await paseo.workspaces.ref(record.workspaceId).agents.create({
       agentId: record.agentId, idempotencyKey: "bot-delegation:" + record.taskId,
+      ...(record.team && { onEvent(snapshot) {
+        if (snapshot.phase === "failed" && !snapshot.outcomeUnknown) record.creationRejected = true;
+      } }),
       clientMessageId: record.messageId, parent: record.source, background: false,
       config: record.config, title: record.targetName, prompt: record.prompt,
-      metadata: { [DELEGATION_BOT_KEY]: record.botId, [DELEGATION_TASK_KEY]: record.taskId },
+      metadata: { [DELEGATION_BOT_KEY]: record.botId, [DELEGATION_TASK_KEY]: record.taskId,
+        ...(record.team && { [PROJECT_WORKER]: true }) },
     });
     if (handle.id !== record.agentId) throw new Error("BOT_DELEGATION_START_FAILED");
     record.creationConfirmed = true;
@@ -172,7 +196,8 @@ export function createDelegations(root: string, stopped: () => boolean) {
       return;
     }
     const snapshot = (await source.refresh())?.agent;
-    if (!snapshot || snapshot.archivedAt) {
+    if (!snapshot || snapshot.archivedAt || (record.team && (snapshot.id !== record.source.agentId ||
+      snapshot.workspaceId !== record.workspaceId || snapshot.cwd !== record.cwd))) {
       record.delivery = "unreachable";
       record.deliveryError = snapshot?.archivedAt ? "The originating session is archived." : "The originating session is unavailable.";
       await save(record);
@@ -217,10 +242,15 @@ export function createDelegations(root: string, stopped: () => boolean) {
     if (record.result) return deliver(paseo, record);
     const handle = paseo.agents.ref(record.agentId);
     let snapshot = (await handle.refresh())?.agent;
-    if (!snapshot && record.phase === "creating" && (record.creationAttempts ?? 0) < 2) {
+    // A lost acknowledgement can precede visibility of the child. Do not replay a stale
+    // project assignment or close it before the host confirms failure or its first turn.
+    if (!snapshot && record.team && record.phase === "creating" && !record.creationRejected) return;
+    if (!snapshot && !record.team && record.phase === "creating" && (record.creationAttempts ?? 0) < 2) {
       const source = (await paseo.agents.ref(record.source.agentId).refresh())?.agent;
       if (source && !source.archivedAt) {
         try {
+          record.creationAttempts = (record.creationAttempts ?? 0) + 1;
+          await save(record);
           await launch(paseo, record);
           return;
         } catch (error) {
@@ -302,9 +332,37 @@ export function createDelegations(root: string, stopped: () => boolean) {
     assertAcyclic,
     ancestorBots,
     recover,
-    start: (paseo: PaseoApi, input: Launch) => serialized(async () => {
-      const record: Record = { ...input, taskId: randomUUID(), agentId: randomUUID(), messageId: randomUUID(), phase: "creating" };
+    counts: (project: string) => serialized(async () => {
+      const counts = new Map<string, { completed: number; failed: number }>();
+      for (const { botId, phase, team } of (await teamActivity()).values()) {
+        if (team?.project !== project || (phase !== "completed" && phase !== "failed")) continue;
+        const count = counts.get(botId) ?? { completed: 0, failed: 0 };
+        count[phase]++;
+        counts.set(botId, count);
+      }
+      return counts;
+    }),
+    start: (paseo: PaseoApi, input: Launch, validate?: () => Promise<void>) => serialized(async () => {
+      if (input.team) {
+        for (const [id, item] of await teamActivity()) {
+          if (item.team?.assignment !== input.team.assignment) continue;
+          const existing = await read(id);
+          if (existing) return { ...startResult(existing), reused: true };
+        }
+      }
+      const record: Record = { ...input, taskId: randomUUID(), agentId: randomUUID(), messageId: randomUUID(),
+        phase: "creating", creationAttempts: 1 };
       await save(record);
+      if (validate) {
+        try {
+          await validate();
+          if (stopped()) throw new Error("TEAM_PROJECT_UNAVAILABLE");
+        } catch (error) {
+          await rm(file(record.taskId), { force: true });
+          activity?.delete(record.taskId);
+          throw error;
+        }
+      }
       try {
         await launch(paseo, record);
       } catch (error) {

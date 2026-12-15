@@ -102,7 +102,7 @@ async function mount(code, { status, preferences, composer, agentId, agents = []
     for (const { id, hostId = 'desk', project, branch = 'main', diffStat = null, ...fields } of rows) {
       const workspace = refs.workspace(hostId, 'ws-' + id)
       workspaces.push({
-        ref: workspace, id: workspace.id, hostId, projectDisplayName: project, branch, diffStat,
+        ref: workspace, id: workspace.id, hostId, projectDisplayName: project, projectId: project, branch, diffStat,
         title: 'PRIVATE_WORKSPACE', directory: '/PRIVATE_PATH', projectRootPath: '/PRIVATE_PATH',
       })
       agents.push({
@@ -133,11 +133,12 @@ async function mount(code, { status, preferences, composer, agentId, agents = []
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  const render = async (hostId, selected = agentId) => act(async () => {
+  const render = async (hostId, selected = agentId, panelId) => act(async () => {
     activeHost = hostId
     const props = { theme, layout: { platform: 'web', compact }, host: { id: hostId, label: hostId } }
     const panel = selected ? { workspaceId: 'ws-' + selected, params: { agentId: selected } } : { params: {} }
-    const screen = h((selected === '@settings' ? registry['settings:modules'] : selected ? registry.panel : registry.screen).Component, {
+    const key = selected === '@settings' ? 'settings:modules' : selected ? (panelId ? 'panel:' + panelId : 'panel') : 'screen'
+    const screen = h(registry[key].Component, {
       ...props, ...panel, navigation: { openAgent(input) { opened.push(structuredClone(input)) } },
     })
     const header = sidebar && h(registry.sidebar.Component, { ...props, openScreen, currentScreen: null })

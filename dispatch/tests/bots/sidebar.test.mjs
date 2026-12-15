@@ -123,7 +123,8 @@ test("registers the assistant list in the default sidebar", () => {
     }),
   });
   contribute(client);
-  assert.deepEqual(registered, [["addSidebarHeaderItem", "assistants"], ["addSettingsScreen", "approvals"],
+  assert.deepEqual(registered, [["addAgentPanel", "project-team"], ["addCommandCenterItem", "project-team"],
+    ["addSidebarHeaderItem", "assistants"], ["addSettingsScreen", "approvals"],
     ["addScreen", "open-chat"], ["addTimelineRenderer", "bot-schedule-result"], ["addTimelineRenderer", "bot-mail-card"], ["addTimelineRenderer", "bot-connect-app"], ["addTimelineRenderer", "bot-obsidian-review"], ["addTimelineRenderer", "bot-change-review"], ["addAttachmentSource", "bot-delegation"], ["addComposerItem", "bot-delegation"], ["addTimelineRenderer", "bot-delegation-started"], ["addTimelineTransformer", "bot-delegation-receipt"], ["addTimelineTransformer", "mail-connection-card"],
     ["addTimelineTransformer", "private-mcp-authentication"], ["addTimelineRenderer", "private-mcp-authentication"]]);
 });

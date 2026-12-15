@@ -1,4 +1,5 @@
 import { ObsidianReview } from "./obsidian-review";
+import { ProjectTeamPanel } from "./project-team";
 import { obsidianReviewCard, obsidianReviewKind } from "../../shared/bots/obsidian";
 import { ConnectCard } from "./connect";
 import { connectCard, connectCardKind } from "../../shared/bots/connect";
@@ -56,6 +57,15 @@ export default function contribute(client: PluginClientContext, views?: Assistan
     </QueryClientProvider>;
   }
 
+  const removeTeam: Array<() => void> = [];
+  if (typeof client.addAgentPanel === "function" && typeof client.addCommandCenterItem === "function") {
+    removeTeam.push(client.addAgentPanel({ id: "project-team", title: "Project team", icon: "UsersRound", Component: ProjectTeamPanel }));
+    removeTeam.push(client.addCommandCenterItem({
+      id: "project-team", title: "Project team", icon: "UsersRound", context: "agent",
+      keywords: ["specialists", "delegation", "bots"],
+      onSelect(context) { context.openPanel("project-team"); },
+    }));
+  }
   const removeSidebar = client.addSidebarHeaderItem({ id: "assistants", title: messages.message("assistants"), Component: Sidebar });
   let mailRequested = false;
   let disposed = false;
@@ -133,5 +143,5 @@ export default function contribute(client: PluginClientContext, views?: Assistan
   const removeMcpTimeline = client.addTimelineTransformer?.(privateMcpTimeline);
   const removeMcpAuth = client.addTimelineRenderer({ kind: privateMcpAuthKind, version: 1, schema: privateMcpAuth,
     Component: (props) => <QueryClientProvider client={cache}><PrivateMcpAuthNotice {...props} /></QueryClientProvider> });
-  return () => { disposed = true; removeSettingsNavigation?.(); removeShortcuts?.(); removeMcpTimeline?.(); removeMcpAuth(); removeMailTimeline?.(); removeDelegationTimeline?.(); removeDelegationStarted(); removeDelegation?.(); removeDelegationSource?.(); reviews.dispose(); removeReview(); removeObsidianReview(); removeConnect(); removeMail(); removeSidebar(); removeSettings(); removeNavigation(); removeResult(); disconnect(); };
+  return () => { for (const remove of removeTeam) remove(); disposed = true; removeSettingsNavigation?.(); removeShortcuts?.(); removeMcpTimeline?.(); removeMcpAuth(); removeMailTimeline?.(); removeDelegationTimeline?.(); removeDelegationStarted(); removeDelegation?.(); removeDelegationSource?.(); reviews.dispose(); removeReview(); removeObsidianReview(); removeConnect(); removeMail(); removeSidebar(); removeSettings(); removeNavigation(); removeResult(); disconnect(); };
 }

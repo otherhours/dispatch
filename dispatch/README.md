@@ -35,7 +35,7 @@ Open **Dispatch → Settings → Modules**, review the host-wide switches, selec
 | GitLab | On, empty project list | Manual reads from approved projects |
 | [Team planner](docs/orchestrator.md) | On | Local task hints, model picker, previews and routing for marked sessions |
 | [Composer and handoffs](docs/tools.md) | On | Editable drafts and local pause capture |
-| [Assistants](../bots/) | Off | Bot profiles, per-bot memory, approvals, integrations, mail and scheduled tasks |
+| [Assistants](../bots/) | Off | [Project teams](../bots/#let-a-project-chat-lead), bot profiles, per-bot memory, approvals, integrations, mail and scheduled tasks |
 | [Usage and ratings](../usage/) | Off | Local log scanning, optional SSH collectors, costs and task outcomes |
 
 When enabled, Assistants and Usage have their own tabs inside the same settings screen. Changing screens discards unsaved form edits. These switches control registration and service startup. All modules share one trusted plugin process. Only grant access to users who can use every enabled module on this host.

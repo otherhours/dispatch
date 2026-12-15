@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { createPaseoApi, type PaseoWorkspace } from "@getpaseo/client";
+import { createPaseoApi, type PaseoAgent, type PaseoWorkspace } from "@getpaseo/client";
 import { setTimeout as delay } from "node:timers/promises";
 import { defineRpc } from "@getpaseo/plugin";
 import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/server";
@@ -33,6 +33,8 @@ import { listAgentOptions, preferredAgentConfig, resolveAgentSelection, selectAg
 import { createMemoryStore } from "./memory";
 import { EXTRACTOR_METADATA_KEY, extractTurnMemories } from "./memory-extractor";
 import { createStore, type Assistant } from "./store";
+import { projectTeam } from "../../shared/bots/project-team";
+import { assignmentInput, createProjectTeams, teamGuidance } from "./project-team";
 import { botImportErrors, createBotImports } from "./bot-import";
 import { createSkills } from "./skills";
 import { applyTaskChange, editTask, expiredBotScheduleRegistration, finishedScheduleRuns, localDaemon, moveTasks, prepareNewBotSchedule, previewTaskChange, removeTasks,
@@ -51,7 +53,7 @@ import { createPeerBotList, mergeHostBots } from "./aggregate";
 import { invokeRemoteBotList, invokeRemotePluginRpc } from "./hosts";
 import { createHostCache } from "./host-cache";
 import { cleanLegacyBotMentions } from "./legacy-bot-mentions";
-import { createDelegations } from "./delegations";
+import { createDelegations, PROJECT_WORKER } from "./delegations";
 import { BOT_DELEGATION_ATTACHMENT, botDelegationSearch, delegationSelection, DELEGATION_ATTACHMENT_LABEL, DELEGATION_BOT_KEY, DELEGATION_SELECTION_KEY, DELEGATION_TASK_KEY } from "../../shared/bots/delegation";
 import { mcpToolInput, type McpSettingsChange, type McpConfig, type McpStatus } from "../../shared/bots/private-mcp";
 import { matchesMcpScheduleRun, mcpLaunchError, mcpLaunchServers, mcpReviewEntry, mcpSettingsEntry, mcpSummary, prepareMcpChange, sanitizeMcpDiagnostic } from "./private-mcp";
@@ -76,6 +78,7 @@ type ScheduledRun = z.infer<typeof runnerSchema>;
 
 type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
 const readableErrors = new Set([
+  "TEAM_DISABLED", "TEAM_CHANGED", "TEAM_PROJECT_UNAVAILABLE", "TEAM_INSPECTION_UNAVAILABLE",
   ...botImportErrors, "BOT_IMPORT_DELEGATION_NOTE_REQUIRED",
   "ASSISTANT_NOT_FOUND", "AGENT_NOT_FOUND", "MEMORY_NOT_FOUND", "MEMORY_CONFLICT", "MEMORY_CREDENTIAL", "MEMORY_ID_REQUIRED", "INVALID_EXPIRES_AT", "SKILL_EXISTS", "SKILL_USER_OWNED", "SKILL_NO_HISTORY",
   "SKILL_NOT_FOUND", "INVALID_SKILL_NAME", "INVALID_SKILL_SOURCE", "NO_SKILLS_FOUND", "AMBIGUOUS_SKILL_SOURCE",
@@ -183,6 +186,9 @@ export default function contribute(server: PluginServerContext) {
   let legacyProjectCleanup: Promise<void> | undefined;
   const extractionQueue = createKeyedSerialQueue<string>();
   const delegations = dataPath.then((path) => createDelegations(path, () => lifetime.signal.aborted));
+  const teams = Promise.all([dataPath, delegations]).then(([root, tasks]) => createProjectTeams(root, tasks));
+  server.handle(projectTeam, (input, { paseo }) => serialized(async () =>
+    (await teams).settings(paseo, input, await (await ready).list())));
   async function profileConfigCwd(botId?: string) {
     if (botId) {
       const cwd = (await ready).workspace(botId);
@@ -278,7 +284,7 @@ export default function contribute(server: PluginServerContext) {
     }
     if (hasDelegationMarkers(agent)) {
       const record = await (await delegations).identity(agent);
-      const bot = record && bots.find(({ id }) => id === record.botId && agent.cwd === store.workspace(id));
+      const bot = record && !record.team && bots.find(({ id }) => id === record.botId && agent.cwd === store.workspace(id));
       return bot ? { bot, writable: false } : undefined;
     }
     const knownRun = mcpScheduleAgents.get(agent.id);
@@ -381,6 +387,7 @@ export default function contribute(server: PluginServerContext) {
     if (agent.metadata?.[unverifiedHubLaunch] === true) return;
     if (hasDelegationMarkers(agent)) {
       const delegation = await (await delegations).identity(agent);
+      if (delegation?.team) return;
       return delegation && bots.find((bot) => bot.id === delegation.botId && agent.cwd === store.workspace(bot.id));
     }
     if (agent.metadata?.[EVENT_RUN_KEY] !== undefined) return;
@@ -1892,7 +1899,7 @@ export default function contribute(server: PluginServerContext) {
       !agent.labels?.["paseo.schedule-run"] && !agent.labels?.["paseo.schedule-id"]);
   }
 
-  async function verifyDelegationSource(agent: AgentIdentity, paseo: Paseo): Promise<AgentIdentity> {
+  async function verifyDelegationSource(agent: AgentIdentity, paseo: Paseo): Promise<PaseoAgent & AgentIdentity> {
     const actual = (await paseo.agents.ref(agent.id).refresh())?.agent;
     if (!actual?.workspaceId || actual.id !== agent.id || actual.workspaceId !== agent.workspaceId ||
         actual.cwd !== agent.cwd || actual.archivedAt) throw new Error("BOT_DELEGATION_SOURCE_UNAVAILABLE");
@@ -1944,6 +1951,30 @@ export default function contribute(server: PluginServerContext) {
     }
     return ancestors.size ? [...ancestors] : undefined;
   }
+
+  function projectLead(agent: AgentIdentity) {
+    return foregroundDelegationSource(agent) && !agent.parentAgentId && !agent.labels?.["paseo.parent-agent-id"] &&
+      !hasDelegationMarkers(agent) && agent.metadata?.[BOT_METADATA_KEY] === undefined && !agent.metadata?.[PROJECT_WORKER];
+  }
+
+  const teamTool = defineAgentTool({
+    name: "dispatch_team",
+    description: "Call with {} to discover the enabled project specialists. Pass specialist and task to start a native inspection or review in this project. Rediscover on TEAM_CHANGED. If unavailable, continue yourself. For a confirming start use bot_delegate with retryTaskId.",
+    input: assignmentInput,
+    execute: (value, { agent, paseo, signal }) => serialized(async () => {
+      try {
+        const input = assignmentInput.safeParse(value);
+        if (!input.success) throw new Error("BOT_DELEGATION_INVALID_TASK");
+        signal.throwIfAborted();
+        const { actual, source, bots, sourceBot } = await delegationCaller(agent, paseo);
+        if (sourceBot || !projectLead(actual) || !projectLead(agent)) throw new Error("TEAM_PROJECT_UNAVAILABLE");
+        const result = await (await teams).run(paseo, input.data, actual, source, bots, signal, projectLead);
+        return { text: JSON.stringify(result), structuredContent: result };
+      } catch (error) {
+        return { isError: true, text: errorCode(error) };
+      }
+    }),
+  });
 
   const delegateInput = z.strictObject({
     target: z.string().trim().min(1).max(85).regex(/^[^\r\n]+$/u).optional()
@@ -2423,6 +2454,7 @@ export default function contribute(server: PluginServerContext) {
       void reviewTimeline.restore(context.paseo.agents.ref(request.agentId));
     }
     if (request.purpose !== "interactive") return;
+    if (request.metadata[PROJECT_WORKER] === true) return request;
     request.tools.push(listBots, delegationStatus, manageMailbox, searchMail, readMail, trashMail, markMail, mailSendTool, mailReadTool);
     const event = trustedHubExecution(request);
     if (event) {
@@ -2482,6 +2514,11 @@ export default function contribute(server: PluginServerContext) {
         (bot || ordinaryDelegationSource(store, bots, identity, join(await dataPath, "bots")))) {
       request.tools.push(delegate);
       request.appendSystemPrompt = [...(request.appendSystemPrompt ?? []), delegationGuidance, botDiscoveryGuidance];
+      if (!bot && request.workspaceId && projectLead(identity) && context?.paseo?.workspaces &&
+          await (await teams).enabled(context.paseo, { workspaceId: request.workspaceId, cwd: request.cwd }, bots).catch(() => false)) {
+        request.tools.push(teamTool);
+        request.appendSystemPrompt.push(teamGuidance);
+      }
     }
     if (!bot) return request;
     if (!scheduledBot && foregroundDelegationSource(identity) && !hasDelegationMarkers(identity) && await mcpOwner(identity)) {

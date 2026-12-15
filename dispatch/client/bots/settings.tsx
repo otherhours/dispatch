@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation, type PluginHostSummary } from "@getpaseo/plugin/client";
 import { Pressable, View } from "react-native";
 import { useAssistantData, type AssistantData } from "./data";
-import { starters, startProfile } from "./starters";
+import { starters, startProfile } from "../../shared/bots/starters";
 import { BotProfileFields } from "./bot-profile-fields";
 import type { ColorValidation } from "./color-picker";
 import { McpSettings } from "./private-mcp";

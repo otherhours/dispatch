@@ -102,7 +102,7 @@ test('one host enables every service without duplicate RPCs and reads aggregate 
 })
 
 test('each editable assistant starter preserves the chosen host settings and only fills a blank draft', async () => {
-  const { starters, startProfile } = await import('../client/bots/starters.ts')
+  const { starters, startProfile } = await import('../shared/bots/starters.ts')
   const { profile } = await import('../shared/bots/bots.ts')
   const draft = { name: '', role: '', portrait: 'bean', color: '#80B9E8', delegationNote: '' }
   assert.equal(new Set(starters.map(s => s.name)).size, 6)

@@ -133,6 +133,95 @@ test("a rejected task creation is retried under the same key and then reported a
   assert.equal((await tasks.status(reports[0].options.messageId, source)).phase, "failed");
 });
 
+const assignment = {
+  source: { serverId: "host", agentId: "lead" }, botId: "reviewer", targetName: "Reviewer", cwd: "/project",
+  workspaceId: "workspace", config: { provider: "codex/chosen" }, prompt: "Check the tests.",
+  team: { project: "widget", assignment: "first" },
+};
+
+test("a team launch checks for cancellation after waiting behind another creation", async t => {
+  const root = await mkdtemp(join(tmpdir(), "team-queue-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tasks = createDelegations(root, () => false);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let launches = 0;
+  const paseo = { workspaces: { ref: () => ({ agents: { create: async ({ agentId }) => {
+    launches++;
+    entered.resolve();
+    await release.promise;
+    return { id: agentId };
+  } } }) } };
+  const first = tasks.start(paseo, assignment);
+  await entered.promise;
+  const cancel = new AbortController();
+  const second = { ...assignment, team: { ...assignment.team, assignment: "second" } };
+  const queued = tasks.start(paseo, second, async () => cancel.signal.throwIfAborted());
+  cancel.abort();
+  release.resolve();
+  await first;
+  await assert.rejects(queued, { name: "AbortError" });
+  assert.equal(launches, 1);
+  assert.equal((await tasks.start(paseo, second)).status, "started");
+  assert.equal(launches, 2);
+});
+
+test("a definite project creation rejection reports failure without launching twice", async t => {
+  const root = await mkdtemp(join(tmpdir(), "team-reject-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tasks = createDelegations(root, () => false);
+  const lead = { id: "lead", workspaceId: assignment.workspaceId, cwd: assignment.cwd };
+  let calls = 0;
+  const reports = [];
+  const paseo = {
+    workspaces: { ref: () => ({ agents: { create: async ({ onEvent }) => {
+      calls++;
+      onEvent({ phase: "failed", outcomeUnknown: false });
+      throw new Error("Unavailable");
+    } } }) },
+    agents: { ref: id => ({
+      refresh: async () => id === lead.id ? { agent: lead } : null,
+      send: async text => reports.push(text),
+    }) },
+  };
+  await assert.rejects(tasks.start(paseo, assignment), /BOT_DELEGATION_START_FAILED/);
+  assert.equal(calls, 1);
+  assert.equal(reports.length, 1);
+  assert.deepEqual((await tasks.counts("widget")).get("reviewer"), { completed: 0, failed: 1 });
+});
+
+test("a late project worker can report after restart without an automatic relaunch", async t => {
+  const root = await mkdtemp(join(tmpdir(), "team-recover-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const reports = [], attempts = [];
+  const lead = { id: "lead", workspaceId: assignment.workspaceId, cwd: assignment.cwd };
+  const paseo = {
+    workspaces: { ref: () => ({ agents: { create: async input => {
+      attempts.push(input);
+      throw new Error("transport lost");
+    } } }) },
+    agents: { ref: id => ({
+      refresh: async () => id === "lead" ? { agent: lead } : null,
+      send: async text => reports.push(text),
+      timeline: { refetch: async () => ({ entries: [
+        { item: { type: "user_message", clientMessageId: attempts[0].clientMessageId } },
+        { item: { type: "assistant_message", text: "One missing test." }, turnId: "turn" },
+      ] }) },
+    }) },
+  };
+  const pending = await createDelegations(root, () => false).start(paseo, assignment);
+  assert.equal(pending.status, "confirming");
+  const restarted = createDelegations(root, () => false);
+  await restarted.recover(paseo);
+  assert.equal(attempts.length, 1);
+  assert.deepEqual(reports, []);
+  const child = { ...lead, id: pending.agentId, parentAgentId: lead.id, metadata: attempts[0].metadata };
+  await restarted.finish(paseo, child, "turn", { kind: "completed" });
+  assert.deepEqual(reports, ["One missing test."]);
+  assert.deepEqual((await restarted.counts("widget")).get("reviewer"), { completed: 1, failed: 0 });
+  assert.equal((await restarted.counts("elsewhere")).size, 0);
+});
+
 test("an unconfirmed creation returns a stable run to check later instead of claiming it started", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "bot-delegation-confirm-"));
   t.after(() => rm(root, { recursive: true, force: true }));

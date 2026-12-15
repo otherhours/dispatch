@@ -434,6 +434,105 @@ test("only the Bot's bound or pending Agent receives its prompt and tools", asyn
     }
   });
 
+  await t.test("an ordinary project lead discovers, assigns and receives one native specialist result", async () => {
+    const project = join(home, "widget");
+    await mkdir(project);
+    const lead = { id: "lead", workspaceId: "ws-widget", cwd: project, provider: "codex", model: "model",
+      metadata: {}, activeTurn: { turnId: "lead-turn" } };
+    const ws = { id: lead.workspaceId, projectId: "widget", projectRootPath: project, workspaceDirectory: project };
+    const launches = [], sent = [];
+    let modes = [{ id: "auto" }];
+    const host = {
+      ...paseo, providers: { ...paseo.providers, listModes: async () => ({ modes }) },
+      workspaces: { ref: id => ({
+        refresh: async () => ({ ...ws, id, projectId: id === "other" ? "other" : ws.projectId }),
+        agents: { create: async input => {
+          launches.push({ ...input, workspaceId: id });
+          return { id: input.agentId };
+        } },
+      }) },
+      agents: { ref: id => ({
+        refresh: async () => ({ agent: id === lead.id ? lead : undefined }),
+        send: async (text, options) => { sent.push({ id, text, options }); },
+        timeline: { refetch: async () => ({ entries: [
+          { item: { type: "user_message", clientMessageId: launches[0].clientMessageId } },
+          { turnId: "answer", item: { type: "assistant_message", text: "Tests miss a timeout." } },
+        ] }) },
+      }) },
+    };
+    const panel = input => handlers.get("dispatch.project-team")(input, { paseo: host });
+    const read = { op: "read", workspaceId: ws.id, projectId: ws.projectId };
+    const makeLead = async (extra = {}) => {
+      const chat = request(lead.id, {}, { cwd: project, workspaceId: ws.id, reason: "create", ...extra });
+      await open({ request: chat }, { paseo: host });
+      return chat;
+    };
+    const getTool = chat => chat.tools.find(tool => tool.name === "dispatch_team");
+    assert.equal(getTool(await makeLead()), undefined);
+    await assert.rejects(panel({ ...read, projectId: "other" }), /TEAM_PROJECT_UNAVAILABLE/);
+    const initial = await panel(read);
+    assert.equal(initial.settings.enabled, false);
+    const { bot } = await rpc({ op: "create", profile: { name: "QA", delegationNote: "Inspect test coverage.", role: "Verify boundary tests." } }, { paseo });
+    const current = await panel(read);
+    const save = { ...read, op: "save", revision: current.revision, settings: { enabled: true, brief: "Prioritize slow clients.",
+      members: [...current.settings.members, { id: bot.id, preferred: true }] } };
+    assert.equal((await panel({ ...save, revision: initial.revision })).conflict, true);
+    const [saved, conflict] = await Promise.all([panel(save), panel(save)]);
+    assert.ok(!saved.conflict && conflict.conflict);
+    assert.equal((await panel({ ...read, workspaceId: "second-worktree" })).revision, saved.revision);
+    assert.equal((await panel({ ...read, workspaceId: "other", projectId: "other" })).settings.enabled, false);
+    for (const fields of [{ background: true }, { workspaceId: "other" }, { labels: { "paseo.parent-agent-id": "someone" } },
+      { cwd }, { labels: { "paseo.schedule-id": "scheduled" } }]) assert.equal(getTool(await makeLead(fields)), undefined);
+    const chat = await makeLead();
+    assert.match(chat.appendSystemPrompt.join(" "), /Automatically assign/);
+    assert.ok(chat.tools.some(tool => tool.name === "bot_delegate"));
+    const invoke = input => getTool(chat).execute(input, { paseo: host, agent: lead, signal: new AbortController().signal });
+    const list = (await invoke({})).structuredContent;
+    assert.equal(list.specialists[0].name, "QA");
+    assert.equal(list.brief, save.settings.brief);
+    assert.doesNotMatch(JSON.stringify(list), /Verify boundary tests/);
+    const input = { task: "Review the timeout cases.", specialist: list.specialists[0].specialist };
+    modes = [{ id: "full-access", colorTier: "dangerous" }];
+    assert.equal((await invoke(input)).text, "TEAM_INSPECTION_UNAVAILABLE");
+    modes = [{ id: "auto" }];
+    const start = (await invoke(input)).structuredContent;
+    assert.equal(start.status, "started");
+    assert.deepEqual((await invoke(input)).structuredContent, { ...start, reused: true });
+    assert.equal(launches.length, 1);
+    const [child] = launches;
+    assert.equal(child.workspaceId, lead.workspaceId);
+    assert.deepEqual(child.parent, { serverId: "self", agentId: lead.id });
+    assert.equal(child.config.provider, "codex/model");
+    assert.equal(child.config.options.sandbox_mode, "read-only");
+    assert.match(child.config.systemPrompt, /Verify boundary tests/);
+    assert.match(child.config.systemPrompt, /Prioritize slow clients/);
+    assert.equal(child.prompt, input.task);
+    const worker = request(child.agentId, child.metadata, { cwd: project, workspaceId: ws.id, reason: "create",
+      labels: { "paseo.parent-agent-id": lead.id }, mcpServers: {} });
+    await open({ request: worker }, { paseo: host });
+    assert.deepEqual(worker.tools, []);
+    assert.deepEqual(worker.mcpServers, {});
+    const event = { agent: { ...worker, id: child.agentId }, turnId: "answer", outcome: { kind: "completed" } };
+    await turnAfter(event, { paseo: host });
+    await turnAfter(event, { paseo: host });
+    for (let i = 0; !sent.length && i < 100; i++) await delay(10);
+    assert.deepEqual(sent, [{ id: lead.id, text: "Tests miss a timeout.", options: {
+      sourceAgentId: child.agentId, messageId: start.taskId, activeTurnBehavior: "queue",
+    } }]);
+    assert.equal((await invoke({})).structuredContent.specialists[0].completed, 1);
+    const corrected = await panel({ ...save, revision: saved.revision, settings: { ...save.settings, brief: "Check browser timeouts." } });
+    assert.equal((await invoke(input)).text, "TEAM_CHANGED");
+    const newToken = (await invoke({})).structuredContent.specialists[0].specialist;
+    const another = await invoke({ ...input, specialist: newToken });
+    assert.notEqual(another.structuredContent.agentId, start.agentId);
+    assert.match(launches[1].config.systemPrompt, /Check browser timeouts/);
+    const updated = await panel({ ...save, revision: corrected.revision, settings: { ...save.settings, members: current.settings.members } });
+    assert.equal((await invoke(input)).text, "TEAM_CHANGED");
+    await panel({ ...save, revision: updated.revision, settings: current.settings });
+    assert.equal((await invoke(input)).text, "TEAM_DISABLED");
+    assert.equal(launches.length, 2);
+  });
+
   await t.test("ordinary and Bot chats can delegate through their own Agent identity", async () => {
     const { bot: target } = await rpc({ op: "create", profile: { name: "审阅助手", role: "Private role", delegationNote: "Check references." } }, { paseo });
     const server = { name: "Review sources", enabled: true, connection: { type: "http", url: "http://127.0.0.1:8402/mcp" } };

@@ -55,6 +55,50 @@ test('one Dispatch opens all five modules, carries CI into the planner and loads
   assert.doesNotMatch(app.text(), /studio|UNTRUSTED/)
 })
 
+test('Project team edits stay scoped to a main chat and protect the draft on conflict', async t => {
+  const lead = { id: 'lead', project: 'widget' }
+  const bots = ['Architect', 'Reviewer'].map(name => ({
+    id: name, name, color: '#83CBAC', portrait: 'square', model: 'Lead model',
+    delegationNote: name + ' role', completed: 2, failed: 1,
+  }))
+  const initial = { revision: 'a', settings: { enabled: false, brief: '', members: bots.map(({ id }) => ({ id, preferred: false })) }, bots }
+  let current = initial
+  const app = await mountSuite({ status, compact: true, agents: [lead], reply(n, input, name) {
+    assert.equal(name, 'dispatch.project-team')
+    assert.equal(input.projectId, 'widget')
+    assert.equal(input.workspaceId, 'ws-lead')
+    if (input.op === 'read') return current
+    if (input.revision !== current.revision) return { ...current, conflict: true }
+    return current = { ...current, settings: input.settings, revision: 'b' }
+  } })
+  t.after(() => app.close())
+  const panels = []
+  app.registry['command:project-team'].onSelect({ openPanel: id => panels.push(id) })
+  assert.deepEqual(panels, ['project-team'])
+  await app.render('desk', lead.id, panels[0])
+  assert.match(app.text(), /2 completed · 1 failed/)
+  await app.press('Automatic delegation')
+  await app.press('Prefer Architect')
+  await app.press('Include Reviewer')
+  await app.enter('Project brief', 'Keep the CLI stable.')
+  assert.equal(app.calls.length, 1)
+  await app.press('Save team')
+  assert.deepEqual(current.settings, { enabled: true, brief: 'Keep the CLI stable.', members: [{ id: 'Architect', preferred: true }] })
+  assert.match(app.text(), /Saved/)
+  current = initial
+  await app.enter('Project brief', 'Unsaved')
+  await app.press('Save team')
+  assert.match(app.text(), /changed elsewhere/)
+  assert.equal(app.control('Project brief').value, 'Unsaved')
+  await app.press('Reload')
+  assert.equal(app.control('Project brief').value, '')
+  for (const fields of [{ parentAgentId: 'parent' }, { background: true }, { metadata: { 'personal-assistants.bot-id': 'primary' } }]) {
+    await app.update([{ ...lead, ...fields }])
+    assert.equal(app.control('Project brief'), undefined)
+  }
+  assert.equal(app.calls.length, 4)
+})
+
 test('when all modules are off, only the inbox and settings remain and no integration is contacted', async t => {
   const flags = Object.fromEntries(Object.keys(active).map(key => [key, false]))
   const preferences = { status: 'ready', values: flags, revision: 'a', saving: false }

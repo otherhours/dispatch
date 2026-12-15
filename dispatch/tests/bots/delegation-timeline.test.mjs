@@ -9,8 +9,13 @@ test("only a confirmed initial tool call renders a linked delegation receipt", (
   assert.deepEqual(delegationTimeline.transform({ item, phase: "complete" }),
     { items: [{ type: "plugin", kind: "bot-delegation-started", version: 1, data: { name: "小保安", agentId: "child" } }] });
   assert.equal(delegationTimeline.transform({ item, phase: "streaming" }), undefined);
+  for (const name of ["dispatch_team", "paseo.dispatch_team"]) {
+    assert.deepEqual(delegationTimeline.transform({ item: { ...item, name }, phase: "complete" }),
+      delegationTimeline.transform({ item, phase: "complete" }));
+  }
   for (const detail of [
     { ...item.detail, input: { retryTaskId: "prior" } },
+    { ...item.detail, output: { structuredContent: { ...item.detail.output.structuredContent, reused: true } } },
     { ...item.detail, output: { structuredContent: { status: "confirming", targetName: "小保安", agentId: "child" } } },
   ]) {
     assert.equal(delegationTimeline.transform({ item: { ...item, detail }, phase: "complete" }), undefined);
