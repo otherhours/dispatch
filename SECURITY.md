@@ -12,7 +12,7 @@ Each enabled module shares the daemon plugin process and its host access. Module
 
 ## Optional local commands
 
-Run the [branch review](review/) and [Raycast](raycast/) commands from a trusted checkout with trusted Git configuration and CLI tools. Only configure worktrees you control. Raycast can display session counts and copy a review draft to the macOS clipboard. Clipboard history or sync can retain the draft. Keep project aliases and private paths out of the repository.
+Run the [branch review](review/) command from a trusted checkout with trusted Git configuration and CLI tools.
 
 The review command has a local preflight. Its optional `--codex` mode requires a full HEAD, a clean checkout and confirmation. It uses a read-only shell sandbox. A configured provider may receive code and local context, and integrations may have separate access. Check those settings before confirming. No review command posts to GitLab.
 

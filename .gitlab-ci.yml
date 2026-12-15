@@ -170,9 +170,9 @@ client-tests:
 local-tools:
   rules:
     - if: '$CI_COMMIT_TAG || $PLUGIN_RELEASE == "true"'
-    - changes: [".gitlab-ci.yml", ".ci/**/*", "review/**/*", "raycast/**/*"]
+    - changes: [".gitlab-ci.yml", ".ci/**/*", "review/**/*"]
   script:
-    - node --test review/*.test.mjs raycast/*.test.mjs
+    - node --test review/*.test.mjs
 
 install-check:
   stage: smoke

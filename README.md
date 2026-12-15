@@ -8,7 +8,7 @@
 | [Chat Polish](polish/) | Layout, typography and HTML tools | Separate installation with optional icon and browser downloads |
 | [Newton Heath](theme/) | Green and gold palettes | Choose a palette in Appearance after installing |
 
-The [review CLI](review/) and [Raycast commands](raycast/) are optional local tools. They require no additional plugin.
+The optional [review CLI](review/) runs locally without an additional plugin.
 
 ## Plugin releases
 
