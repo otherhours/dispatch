@@ -14,7 +14,7 @@ npm ci --prefix client-tests --ignore-scripts
 (cd dispatch && node --import tsx --test scripts/suite.test.mjs ../.ci/form-routing.test.mjs)
 client-tests/node_modules/.bin/tsc -p .ci/tsconfig.plugins.json
 node --experimental-strip-types --test .ci/dispatch.test.mjs .ci/planner.test.mjs .ci/workflow.test.mjs .ci/suite.test.mjs
-node --test review/*.test.mjs raycast/*.test.mjs .ci/security.test.mjs
+node --test review/*.test.mjs .ci/security.test.mjs
 node .ci/security.mjs plugins
 ~~~
 
@@ -41,6 +41,6 @@ The release job uses semantic-release core for commit analysis and notes. Each p
 
 The [shared pipeline](.gitlab-ci.yml) tests changed folders and runs the [security checks](SECURITY.md#pipeline-checks). Shared CI changes and release tags run the full suite. Install checks use a disposable daemon. They test Dispatch defaults, enable all modules through Paseo settings, reload and verify all three plugins together before removal. Contributors should use their own fork pipelines.
 
-The Chat Polish job uses its pinned browser to check synthetic React Native Web previews at phone and desktop widths. PNG artifacts expire in three days. Test on an actual Paseo host before releasing. The shared client tests use jsdom. The development dependency overrides keep middleware and the fetch fallback compatible with the supported Node runtime. Recheck overrides on upgrades. Keep Raycast entry points executable.
+The Chat Polish job uses its pinned browser to check synthetic React Native Web previews at phone and desktop widths. PNG artifacts expire in three days. Test on an actual Paseo host before releasing. The shared client tests use jsdom. The development dependency overrides keep middleware and the fetch fallback compatible with the supported Node runtime. Recheck overrides on upgrades.
 
 Keep main protected and fast-forward only. After a merge, the protected main push pipeline runs the full tag checks, then serializes publication. GitLab creates a release and protected tag at the tested commit through the Releases API using the job token. No npm publish, persistent token or push to main is needed. Keep `dispatch-v*`, `polish-v*` and `theme-v*` restricted to Maintainers. A newer main pipeline takes over pending changes. Retrying the job fetches the tags again and skips already tagged versions. Verify the release and installation from the resulting tag.

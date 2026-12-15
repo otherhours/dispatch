@@ -4,7 +4,7 @@ import test from 'node:test'
 import { analyze, notes, plan, publish, title } from './release.mjs'
 
 const hash = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-const env = { CI_PROJECT_PATH: 'otherhours/paseo-plugins', CI_COMMIT_REF_PROTECTED: 'true',
+const env = { CI_PROJECT_PATH: 'otherhours/dispatch', CI_COMMIT_REF_PROTECTED: 'true',
   CI_PIPELINE_SOURCE: 'push', CI_COMMIT_BRANCH: 'main', CI_DEFAULT_BRANCH: 'main',
   CI_JOB_TOKEN: 'fixture', CI_COMMIT_SHA: hash }
 const release = {

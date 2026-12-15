@@ -1,6 +1,6 @@
 # Security
 
-Use a [confidential GitLab issue](https://gitlab.com/otherhours/paseo-plugins/-/issues/new) to report a suspected vulnerability. Select **Confidential** before submitting. If the option is missing, contact a maintainer privately. Keep sensitive details out of public issues, logs and merge requests.
+Use a [confidential GitLab issue](https://gitlab.com/otherhours/dispatch/-/issues/new) to report a suspected vulnerability. Select **Confidential** before submitting. If the option is missing, contact a maintainer privately. Keep sensitive details out of public issues, logs and merge requests.
 
 Include the plugin folder, affected commit, Paseo version, platform, impact and a minimal reproduction using synthetic data. Redact credentials, local paths, account identifiers, transcripts and session logs. Maintainers review the current release and default branch.
 
@@ -12,7 +12,7 @@ Each enabled module shares the daemon plugin process and its host access. Module
 
 ## Optional local commands
 
-Run the [branch review](review/) and [Raycast](raycast/) commands from a trusted checkout with trusted Git configuration and CLI tools. Only configure worktrees you control. Raycast can display session counts and copy a review draft to the macOS clipboard. Clipboard history or sync can retain the draft. Keep project aliases and private paths out of the repository.
+Run the [branch review](review/) command from a trusted checkout with trusted Git configuration and CLI tools.
 
 The review command has a local preflight. Its optional `--codex` mode requires a full HEAD, a clean checkout and confirmation. It uses a read-only shell sandbox. A configured provider may receive code and local context, and integrations may have separate access. Check those settings before confirming. No review command posts to GitLab.
 

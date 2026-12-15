@@ -86,7 +86,7 @@ test('the full gate requires every inventory and ignores the baseline on tags', 
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const write = (file, data) => writeFileSync(join(cwd, file), JSON.stringify(data))
   const run = (tag = '', publish = '') => spawnSync(process.execPath, [join(import.meta.dirname, 'security.mjs'), 'reports'], {
-    cwd, encoding: 'utf8', env: { CI_PROJECT_PATH: 'otherhours/paseo-plugins', CI_COMMIT_TAG: tag, PLUGIN_RELEASE: publish },
+    cwd, encoding: 'utf8', env: { CI_PROJECT_PATH: 'otherhours/dispatch', CI_COMMIT_TAG: tag, PLUGIN_RELEASE: publish },
   })
   mkdirSync(join(cwd, '.ci'))
   const type = 'dependency_scanning'

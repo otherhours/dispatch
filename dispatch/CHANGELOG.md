@@ -1,5 +1,9 @@
 # Dispatch changes
 
+## 1.1.1
+
+- fix: update links for the Dispatch rename and remove Raycast commands
+
 ## 1.1.0
 
 - Find the installed client version in **Dispatch → Settings → Modules**.
