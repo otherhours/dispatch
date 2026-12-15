@@ -53,12 +53,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "url": "git+https://gitlab.com/otherhours/dispatch.git",
     "directory": "dispatch"
   },
-  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/dispatch",
+  "homepage": "https://gitlab.com/otherhours/dispatch/-/tree/main/dispatch",
   "bugs": {
-    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+    "url": "https://gitlab.com/otherhours/dispatch/-/issues"
   },
   "overrides": {
     "@react-native/dev-middleware": {

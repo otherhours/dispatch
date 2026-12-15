@@ -17,7 +17,7 @@ See the [Pierre icon license](client/pierre-icons.LICENSE). This release ships s
 Install just this plugin from the shared release on your Paseo daemon host.
 
 ~~~sh
-paseo plugin install git:https://gitlab.com/otherhours/paseo-plugins.git:polish --ref v2026.12.13
+paseo plugin install git:https://gitlab.com/otherhours/dispatch.git:polish --ref v2026.12.13
 paseo plugin ls paseo-chat-polish
 ~~~
 
@@ -28,8 +28,8 @@ Check the [migration notes](../README.md#existing-installations) before changing
 Use Paseo 0.20.3 or later with plugins enabled. Plugins run with host access. Review the source and the commit before trusting it. This build uses the ID `paseo-chat-polish`. Back up settings and remove a conflicting installation first. Use one source per ID.
 
 ~~~sh
-git clone --branch v2026.12.13 --depth 1 https://gitlab.com/otherhours/paseo-plugins.git
-cd paseo-plugins/polish
+git clone --branch v2026.12.13 --depth 1 https://gitlab.com/otherhours/dispatch.git
+cd dispatch/polish
 git rev-parse HEAD
 ~~~
 

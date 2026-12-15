@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "paseo-chat-polish",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Paseo plugin: a quieter chat timeline, merged steps, rich text styles, themes and a dashboard with live preview",
   "keywords": [
     "paseo",
@@ -13,12 +13,12 @@
   "author": "Hieu Le",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/otherhours/paseo-plugins.git",
+    "url": "git+https://gitlab.com/otherhours/dispatch.git",
     "directory": "polish"
   },
-  "homepage": "https://gitlab.com/otherhours/paseo-plugins/-/tree/main/polish",
+  "homepage": "https://gitlab.com/otherhours/dispatch/-/tree/main/polish",
   "bugs": {
-    "url": "https://gitlab.com/otherhours/paseo-plugins/-/issues"
+    "url": "https://gitlab.com/otherhours/dispatch/-/issues"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

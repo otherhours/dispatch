@@ -4,6 +4,10 @@
 
 - Enable **Project team** from a Paseo chat to let the current agent assign investigations and reviews, then collect results in the same conversation.
 
+## 1.1.1
+
+- fix: update links for the Dispatch rename and remove Raycast commands
+
 ## 1.1.0
 
 - Find the installed client version in **Dispatch → Settings → Modules**.

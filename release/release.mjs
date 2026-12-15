@@ -6,7 +6,7 @@ import { getLogger, resolveConfig } from '@semantic-release/core'
 import semver from 'semver'
 
 const root = resolve(import.meta.dirname, '..')
-const project = 'otherhours/paseo-plugins'
+const project = 'otherhours/dispatch'
 // Last main revision before per-plugin tags. Its three package versions are the starting points.
 const initial = 'acb70dac2b4543b5c17c70aad19e2903f9463a30'
 const folders = ['dispatch', 'polish', 'theme']
