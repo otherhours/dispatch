@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "paseo-chat-polish",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Paseo plugin: a quieter chat timeline, merged steps, rich text styles, themes and a dashboard with live preview",
   "keywords": [
     "paseo",
